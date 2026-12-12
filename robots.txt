@@ -1,10 +1,10 @@
 User-agent: *
 Allow: /
-Disallow: /admin/
-Disallow: /cart/
-Disallow: /checkout/
-Disallow: /payment/
-Disallow: /account/
-Disallow: /orders/
+Disallow: /admin
+Disallow: /cart
+Disallow: /checkout
+Disallow: /payment
+Disallow: /account
+Disallow: /orders
 
 Sitemap: https://zham-pk.github.io/sitemap.xml

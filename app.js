@@ -9,9 +9,15 @@
   Z.esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   Z.money = (n) => 'Rs ' + Math.round(Number(n) || 0).toLocaleString('en-PK');
   Z.date = (d, time) => d ? new Date(d).toLocaleString('en-PK', time === false ? { day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-  Z.img = (src) => !src ? Z.base + 'assets/img/placeholder.svg' : /^(https?:|data:|blob:)/.test(src) ? src : Z.base + src;
-  Z.url = (path) => Z.base + path;
-  Z.productUrl = (p) => Z.base + 'product/?p=' + encodeURIComponent(p.slug);
+  // "Flat" build: every file sits in one folder (for uploading from a phone). Pages become name.html, assets lose their folders.
+  Z.flat = document.body.dataset.flat === '1';
+  const toFlat = (p) => { if (!Z.flat) return p; if (p === '') return './'; if (/^assets\//.test(p)) return p.split('?')[0].split('/').pop();
+    const m = p.match(/^([a-z0-9-]+)\/(\?.*)?$/); return m ? m[1] + '.html' + (m[2] || '') : p; };
+  Z.img = (src) => !src ? Z.url('assets/img/placeholder.svg') : /^(https?:|data:|blob:)/.test(src) ? src : Z.url(src);
+  Z.url = (path) => Z.base + toFlat(path);
+  Z.productUrl = (p) => Z.url('product/?p=' + encodeURIComponent(p.slug));
+  // full public address of a page (for WhatsApp messages, sitemap, structured data)
+  Z.abs = (path) => ((window.ZHAM_CONFIG || {}).SITE_URL || location.origin).replace(/\/$/, '') + '/' + (path === '' ? '' : toFlat(path).replace(/^\.\//, ''));
   Z.qs = (k) => new URLSearchParams(location.search).get(k);
   Z.store = { get(k, d) { try { const v = localStorage.getItem('zham_' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
               set(k, v) { try { localStorage.setItem('zham_' + k, JSON.stringify(v)); } catch (e) { } } };
@@ -99,14 +105,13 @@
   Z.waLink = (number, text) => `https://wa.me/${String(number || '').replace(/\D/g, '')}?text=${encodeURIComponent(text || '')}`;
   Z.orderMessage = (o, s, extra = {}) => {
     const pm = (s.payment_methods || {})[o.payment_method] || {};
-    const site = (window.ZHAM_CONFIG.SITE_URL || location.origin).replace(/\/$/, '');
     const lines = [
       `*New ZHAM order — ${o.order_no}*`,
       `Date: ${Z.date(o.created_at)}`, '',
       `*Customer*`, `Name: ${o.customer_name}`, `Phone: ${o.phone}`, o.email ? `Email: ${o.email}` : null,
       `City: ${o.city}`, `Address: ${o.address}`, o.notes ? `Notes: ${o.notes}` : null, '',
       `*Items*`,
-      ...(o.items || o.order_items || []).map((i, n) => `${n + 1}. ${i.title}${[i.color, i.size].filter(Boolean).length ? ' (' + [i.color, i.size].filter(Boolean).join(', ') + ')' : ''} × ${i.qty} — ${Z.money(i.unit_price * i.qty)}\n   SKU ${i.sku}${i.slug ? ' · ' + site + '/product/?p=' + i.slug : ''}`), '',
+      ...(o.items || o.order_items || []).map((i, n) => `${n + 1}. ${i.title}${[i.color, i.size].filter(Boolean).length ? ' (' + [i.color, i.size].filter(Boolean).join(', ') + ')' : ''} × ${i.qty} — ${Z.money(i.unit_price * i.qty)}\n   SKU ${i.sku}${i.slug ? ' · ' + Z.abs('product/?p=' + i.slug) : ''}`), '',
       `Subtotal: ${Z.money(o.subtotal)}`, `Delivery: ${o.delivery_fee ? Z.money(o.delivery_fee) : 'Free'}`, o.discount ? `Discount${o.coupon_code ? ' (' + o.coupon_code + ')' : ''}: −${Z.money(o.discount)}` : null,
       `*Total payable: ${Z.money(o.total)}*`, '',
       `*Payment*`, `Method: ${pm.label || o.payment_method} (100% advance)`, `Paid to: ${pm.number || ''}`,

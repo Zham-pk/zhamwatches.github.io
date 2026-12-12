@@ -87,12 +87,12 @@
       // auth
       async user() { const { data } = await sb.auth.getSession(); return data.session ? data.session.user : null; },
       async signUp({ email, password, full_name, phone }) {
-        const data = ok(await sb.auth.signUp({ email, password, options: { data: { full_name, phone }, emailRedirectTo: location.origin + location.pathname.replace(/register\/?.*$/, 'account/') } }));
+        const data = ok(await sb.auth.signUp({ email, password, options: { data: { full_name, phone }, emailRedirectTo: location.origin + location.pathname.replace(/register(\.html|\/)?.*$/, document.body.dataset.flat === '1' ? 'account.html' : 'account/') } }));
         return { needsConfirm: !data.session };
       },
       async signIn(email, password) { ok(await sb.auth.signInWithPassword({ email, password })); },
       async signOut() { await sb.auth.signOut(); },
-      async resetPassword(email) { ok(await sb.auth.resetPasswordForEmail(email, { redirectTo: location.href.replace(/login\/?.*$/, 'reset-password/') })); },
+      async resetPassword(email) { ok(await sb.auth.resetPasswordForEmail(email, { redirectTo: location.href.replace(/login(\.html|\/)?.*$/, document.body.dataset.flat === '1' ? 'reset-password.html' : 'reset-password/') })); },
       async updatePassword(pw) { ok(await sb.auth.updateUser({ password: pw })); },
       onAuth(cb) { sb.auth.onAuthStateChange((ev, s) => cb(ev, s)); },
       async profile() { const u = await api.user(); if (!u) return null; const p = ok(await sb.from('profiles').select('*').eq('id', u.id).maybeSingle()); return { ...(p || {}), email: u.email }; },

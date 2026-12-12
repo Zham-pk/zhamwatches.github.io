@@ -6,7 +6,7 @@
   const setMeta = (title, desc, canonicalPath) => {
     document.title = title; const d = $('meta[name="description"]'); if (d && desc) d.content = desc;
     const og = $('meta[property="og:title"]'); if (og) og.content = title; const od = $('meta[property="og:description"]'); if (od && desc) od.content = desc;
-    if (canonicalPath) { const c = $('link[rel="canonical"]'); if (c) c.href = (window.ZHAM_CONFIG.SITE_URL || '') + '/' + canonicalPath; }
+    if (canonicalPath) { const c = $('link[rel="canonical"]'); if (c) c.href = Z.abs(canonicalPath); }
   };
   const jsonLd = (obj) => { const s = document.createElement('script'); s.type = 'application/ld+json'; s.textContent = JSON.stringify(obj); document.head.appendChild(s); };
 
@@ -101,7 +101,7 @@
     });
     document.addEventListener('change', (e) => { if (e.target.dataset.compare) { const on = Z.compare.toggle(e.target.dataset.compare); e.target.checked = on; } });
     // structured data: breadcrumb + item list
-    jsonLd({ '@context': 'https://schema.org', '@type': 'ItemList', itemListElement: all.filter(p => (!preset.type || p.type === preset.type) && (!preset.gender || p.gender === preset.gender)).slice(0, 20).map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: (window.ZHAM_CONFIG.SITE_URL || '') + '/product/?p=' + p.slug, name: p.title })) });
+    jsonLd({ '@context': 'https://schema.org', '@type': 'ItemList', itemListElement: all.filter(p => (!preset.type || p.type === preset.type) && (!preset.gender || p.gender === preset.gender)).slice(0, 20).map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: Z.abs('product/?p=' + p.slug), name: p.title })) });
   };
 
   /* ---------------- PRODUCT ---------------- */
@@ -197,11 +197,11 @@
     if (rec.length) { $('[data-recent-wrap]').hidden = false; grid($('[data-recent]'), rec); }
     // structured data
     const site = window.ZHAM_CONFIG.SITE_URL || '';
-    const abs = (src) => /^https?:/.test(src) ? src : site + '/' + src;
+    const abs = (src) => /^https?:/.test(src) ? src : Z.abs(src);
     jsonLd({ '@context': 'https://schema.org', '@type': 'Product', name: p.title, sku: p.sku, description: p.description, image: p.images.map(abs), brand: { '@type': 'Brand', name: 'ZHAM' },
-      offers: { '@type': 'Offer', url: site + '/product/?p=' + p.slug, priceCurrency: 'PKR', price: API.effPrice(p), availability: Z.stockOf(p) > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock', itemCondition: 'https://schema.org/NewCondition' },
+      offers: { '@type': 'Offer', url: Z.abs('product/?p=' + p.slug), priceCurrency: 'PKR', price: API.effPrice(p), availability: Z.stockOf(p) > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock', itemCondition: 'https://schema.org/NewCondition' },
       ...(revs.length ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: avg.toFixed(1), reviewCount: revs.length } } : {}) });
-    jsonLd({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Home', item: site + '/' }, { '@type': 'ListItem', position: 2, name: crumbsCat[1], item: site + '/' + crumbsCat[0] }, { '@type': 'ListItem', position: 3, name: p.title }] });
+    jsonLd({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Home', item: Z.abs('') }, { '@type': 'ListItem', position: 2, name: crumbsCat[1], item: Z.abs(crumbsCat[0]) }, { '@type': 'ListItem', position: 3, name: p.title }] });
   };
 
   /* ---------------- CART ---------------- */
