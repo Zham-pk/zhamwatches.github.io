@@ -132,6 +132,11 @@
       const bar = document.createElement('div'); bar.className = 'demo-bar';
       bar.innerHTML = 'Preview mode: products are demos and orders are saved only in this browser. Connect Supabase (see setup guide) before taking real orders.';
       document.body.prepend(bar);
+      Promise.resolve(API.ready).then(() => {
+        const c = API.catalog || {}; const notes = (c.notes || []).slice(0, 4);
+        if (c.active) bar.textContent = `Preview mode: showing the ${c.count} product${c.count === 1 ? '' : 's'} from your products.txt. Orders are saved only in this browser — connect Supabase before taking real orders.`;
+        if (notes.length) { const n = document.createElement('div'); n.style.cssText = 'color:#8A2E2E;margin-top:4px'; n.textContent = 'products.txt: ' + notes.join(' · '); bar.appendChild(n); }
+      });
     }
     // newsletter
     Z.$$('form[data-newsletter]').forEach(f => f.onsubmit = async (e) => {

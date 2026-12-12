@@ -204,6 +204,50 @@
     const event = (order, status, note) => db.events.push({ id: uid(), order_id: order.id, status, note: note || null, created_at: new Date().toISOString() });
     const catOf = (p) => (db.categories.find(c => c.slug === p.category) || {});
 
+    /* ---- products.txt: the owner's own product list (preview mode only) ----------------
+       One product per line, fields separated by |   (lines starting with # are notes)
+       Name | watch or clothing | men / women / unisex | Price | Sale price | Pictures | Description | Colours | Sizes | Stock | Labels | Category | Details
+       When Supabase is connected the Admin panel is used instead and this file is ignored. */
+    const parseCatalog = (text) => {
+      const products = [], notes = [], seen = {};
+      const num = (v) => { const d = String(v == null ? '' : v).replace(/[^\d]/g, ''); return d ? parseInt(d, 10) : NaN; };
+      const list = (v) => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
+      const slugify = (t) => String(t).normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+      String(text || '').split(/\r?\n/).forEach((raw, ix) => {
+        const line = raw.trim(); if (!line || line[0] === '#') return;
+        const f = line.split('|').map(x => x.trim()); const at = 'line ' + (ix + 1);
+        const [name, typeRaw, forRaw, priceRaw, saleRaw, picsRaw, desc, colRaw, sizeRaw, stockRaw, labelRaw, catRaw, detailRaw] = f;
+        if (!name) { notes.push(`${at}: the product name is empty — skipped`); return; }
+        const type = /^watch/i.test(typeRaw || '') ? 'watches' : /^cloth/i.test(typeRaw || '') ? 'clothing' : null;
+        if (!type) { notes.push(`${at} (${name}): second field must be "watch" or "clothing" — skipped`); return; }
+        const g = String(forRaw || '').toLowerCase(); const gender = /^wom|^lad|^fem|^girl/.test(g) ? 'women' : /^men|^man|^mal|^boy/.test(g) ? 'men' : 'unisex';
+        const price = num(priceRaw); if (!(price > 0)) { notes.push(`${at} (${name}): price must be a number like 12900 — skipped`); return; }
+        let sale = saleRaw ? num(saleRaw) : null; if (saleRaw && !(sale > 0 && sale < price)) { notes.push(`${at} (${name}): sale price must be lower than the price — sale ignored`); sale = null; }
+        const pics = list(picsRaw).map(x => /^(https?:)?\/\//.test(x) || x.startsWith('assets/') ? x : 'assets/img/shop/' + x);
+        if (!pics.length) { notes.push(`${at} (${name}): add at least one picture file name — skipped`); return; }
+        let slug = slugify(name) || 'product-' + (ix + 1); if (seen[slug]) slug += '-' + (++seen[slug]); else seen[slug] = 1;
+        let stock = 5; if (stockRaw !== undefined && stockRaw !== '') { const n = num(stockRaw); if (isNaN(n)) notes.push(`${at} (${name}): stock must be a number — using 5`); else stock = n; }
+        const labels = String(labelRaw || '').toLowerCase();
+        const cat = (catRaw && CATEGORIES.find(c => c.slug === catRaw.toLowerCase() || c.name.toLowerCase() === catRaw.toLowerCase())) ||
+          CATEGORIES.find(c => c.slug === (type === 'watches' ? (gender === 'women' ? 'womens-watches' : gender === 'men' ? 'mens-watches' : 'classic-watches') : 'casual-wear'));
+        const colours = list(colRaw), sizes = list(sizeRaw), no = String(products.length + 1).padStart(3, '0');
+        const variants = []; (colours.length ? colours : ['']).forEach((c, ci) => (sizes.length ? sizes : ['']).forEach((z, zi) => variants.push({ id: `cat-${slug}-${ci}-${zi}`, sku: `ZH-${no}-${variants.length + 1}`, color: c, size: z, stock })));
+        const specs = {}; String(detailRaw || '').split(';').forEach(kv => { const i = kv.indexOf(':'); if (i > 0 && kv.slice(i + 1).trim()) specs[kv.slice(0, i).trim()] = kv.slice(i + 1).trim(); });
+        products.push({ id: 'cat-' + slug, sku: `ZH-${no}`, slug, title: name, description: desc || '', type, category: cat.slug, category_id: cat.id, category_name: cat.name, gender, price, sale_price: sale, specs, size_chart: null,
+          images: pics, videos: [], is_featured: /featured|feature/.test(labels), is_new: /\bnew\b/.test(labels), is_bestseller: /best/.test(labels), is_demo: false, variants, views: 0, active: true, created_at: new Date(Date.now() - products.length * 1000).toISOString() });
+      });
+      return { products, notes };
+    };
+    const catalogInfo = { count: 0, notes: [], active: false };
+    const ready = (async () => {
+      try {
+        const r = await fetch((document.body.dataset.base || '') + 'products.txt', { cache: 'no-cache' });
+        if (!r.ok) return; const res = parseCatalog(await r.text());
+        catalogInfo.notes = res.notes; catalogInfo.count = res.products.length;
+        if (res.products.length) { db.products = res.products; catalogInfo.active = true; }
+      } catch (e) { /* no products.txt: the demo catalogue stays */ }
+    })();
+
     function couponCalc(code, sub, phone, items) {
       const c = db.coupons.find(x => x.code === String(code || '').trim().toUpperCase());
       const no = (m) => ({ discount: 0, free_delivery: false, message: m, ok: false });
@@ -238,15 +282,16 @@
       mode: 'demo',
       async settings() { return deepMerge(DEFAULT_SETTINGS, db.settings); },
       async categories() { return db.categories.filter(c => c.active); },
-      async products() { return db.products.filter(p => p.active !== false); },
-      async product(slug) { return db.products.find(p => p.slug === slug && p.active !== false) || null; },
+      ready, catalog: catalogInfo,
+      async products() { await ready; return db.products.filter(p => p.active !== false); },
+      async product(slug) { await ready; return db.products.find(p => p.slug === slug && p.active !== false) || null; },
       async reviews(pid) { return db.reviews.filter(r => r.product_id === pid && r.approved); },
       async addReview(pid, r) { const u = me(); if (!u) throw err('Please log in to write a review'); db.reviews.push({ id: uid(), product_id: pid, user_id: u.id, name: r.name, rating: r.rating, body: r.body, approved: false, created_at: new Date().toISOString() }); save(); },
-      async bumpView(pid) { const p = db.products.find(x => x.id === pid); if (p) { p.views = (p.views || 0) + 1; save(); } },
-      async validateCoupon(code, items) {
+      async bumpView(pid) { await ready; const p = db.products.find(x => x.id === pid); if (p) { p.views = (p.views || 0) + 1; save(); } },
+      async validateCoupon(code, items) { await ready;
         try { const { sub, lines } = priceItems(items); return couponCalc(code, sub, null, lines); } catch (e) { return { ok: false, discount: 0, message: e.message }; }
       },
-      async placeOrder(p) {
+      async placeOrder(p) { await ready;
         const name = String(p.customer_name || '').trim(), phone = normPhone(p.phone), city = String(p.city || '').trim(), address = String(p.address || '').trim();
         const email = String(p.email || '').trim() || null, method = String(p.payment_method || '').toLowerCase();
         if (name.length < 3) throw err('Please enter your full name');
@@ -380,7 +425,7 @@
           save(); return { ok: true };
         },
         async proofUrl(path) { return db.proofs[path] || ''; },
-        async products() { needAdmin(); return db.products; },
+        async products() { needAdmin(); await ready; return db.products; },
         async saveProduct(p, variants) {
           needAdmin(); if (!/^[A-Za-z0-9-]{3,40}$/.test(p.sku)) throw err('SKU: 3–40 letters, numbers or dashes'); if (!/^[a-z0-9-]{3,90}$/.test(p.slug)) throw err('URL name: lowercase letters, numbers and dashes');
           if (db.products.some(x => x.id !== p.id && (x.sku === p.sku || x.slug === p.slug))) throw err('SKU or URL name already used by another product');

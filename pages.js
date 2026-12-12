@@ -16,8 +16,22 @@
     const h = s.home || {};
     if (h.hero_title) $('[data-hero-title]').textContent = h.hero_title;
     if (h.hero_subtitle) $('[data-hero-sub]').textContent = h.hero_subtitle;
-    const hero = all.find(p => p.type === 'watches' && p.is_featured) || all[0];
-    if (hero) { const im = $('[data-hero-img]'); im.src = Z.img(hero.images[0]); im.alt = hero.title; $('[data-hero-link]').href = Z.productUrl(hero); }
+    // hero coverflow: featured products first, watches and clothing alternating
+    const stage = $('[data-cf-hero]');
+    if (stage) {
+      const withPic = all.filter(p => p.images && p.images.length);
+      const ordered = [...withPic.filter(p => p.is_featured), ...withPic.filter(p => !p.is_featured)];
+      const w = ordered.filter(p => p.type === 'watches'), c = ordered.filter(p => p.type !== 'watches'), picks = [];
+      for (let i = 0; picks.length < 8 && (i < w.length || i < c.length); i++) { if (w[i]) picks.push(w[i]); if (c[i] && picks.length < 8) picks.push(c[i]); }
+      if (!picks.length || !Z.coverflow) stage.hidden = true;
+      else {
+        stage.querySelector('.cf-track').innerHTML = picks.map((p, i) => `<a class="cf-item" href="${Z.productUrl(p)}" aria-label="${esc(p.title)}"><img src="${Z.img(p.images[0])}" alt="${esc(p.title)}" draggable="false" width="600" height="750" ${i ? '' : 'fetchpriority="high"'}></a>`).join('');
+        const info = $('[data-cf-info]'), nm = $('[data-cf-name]'), sb = $('[data-cf-sub]'), lk = $('[data-cf-link]');
+        const fill = (p) => { nm.textContent = p.title; nm.href = lk.href = Z.productUrl(p); sb.innerHTML = `${p.category_name ? esc(p.category_name) + ' · ' : ''}${Z.priceHtml(p)}`; };
+        fill(picks[0]); let first = true;
+        Z.coverflow(stage, { autoplay: 5200, reach: 2, onChange: (i) => { if (first) { first = false; return; } info.classList.add('swap'); setTimeout(() => { fill(picks[i]); info.classList.remove('swap'); }, 220); } });
+      }
+    }
     const pick = (f, n = 4) => all.filter(f).slice(0, n);
     grid($('[data-grid="new"]'), pick(p => p.is_new, 8));
     grid($('[data-grid="best"]'), pick(p => p.is_bestseller, 4));
@@ -120,7 +134,9 @@
     $('.crumbs ol').innerHTML = `<li><a href="${Z.url('')}">Home</a></li><li><a href="${Z.url(crumbsCat[0])}">${crumbsCat[1]}</a></li><li aria-current="page">${esc(p.title)}</li>`;
     const specs = Object.entries(p.specs || {});
     root.innerHTML = `<div class="pdp">
-      <div class="gallery"><div class="main" data-main></div>${media.length > 1 ? `<div class="thumbs" role="list">${media.map((m, i) => `<button type="button" data-media="${i}" aria-label="Show ${m.type === 'video' ? 'video' : 'image ' + (i + 1)}" aria-current="${i === 0}">${m.type === 'video' ? '<span style="display:grid;place-items:center;height:100%;font-size:.8rem">▶ Video</span>' : `<img src="${Z.img(m.src)}" alt="" loading="lazy">`}</button>`).join('')}</div>` : ''}</div>
+      <div class="gallery"><div class="cf cf-pdp" data-cf-pdp role="region" aria-roledescription="carousel" aria-label="Product pictures" tabindex="-1">
+        <div class="cf-stage"><div class="cf-track">${media.map((m, i) => `<div class="cf-item">${m.type === 'video' ? `<video src="${esc(Z.img(m.src))}" controls playsinline preload="metadata"></video>` : `<img src="${Z.img(m.src)}" alt="${esc(p.title)}${i ? ' — view ' + (i + 1) : ''}" draggable="false" width="600" height="750">`}</div>`).join('')}</div></div>
+        ${media.length > 1 ? `<div class="cf-ctrl"><button type="button" class="cf-btn" data-cf-prev aria-label="Previous picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div class="cf-dashes" data-cf-dashes>${media.map((m, i) => `<button type="button" data-media="${i}" aria-label="Show ${m.type === 'video' ? 'video' : 'picture ' + (i + 1)}" aria-current="${i === 0}"></button>`).join('')}</div><button type="button" class="cf-btn" data-cf-next aria-label="Next picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button></div>` : ''}</div></div>
       <div class="info">
         ${p.is_demo ? '<p><span class="tag demo">Demo product — not for sale</span></p>' : ''}
         <p class="muted small" style="margin-bottom:6px">${esc(p.category_name || '')}${p.gender !== 'unisex' ? ' · ' + (p.gender === 'men' ? 'Men' : 'Women') : ''}</p>
@@ -144,7 +160,8 @@
       <div class="sticky-buy"><div><div class="small muted">${esc(p.title)}</div><strong>${money(API.effPrice(p))}</strong></div><button class="btn" data-add>Add to cart</button></div>`;
     document.body.classList.add('has-sticky');
 
-    const showMedia = (i) => { st.media = i; const m = media[i] || { type: 'img', src: '' }; $('[data-main]').innerHTML = m.type === 'video' ? `<video src="${esc(Z.img(m.src))}" controls playsinline preload="metadata"></video>` : `<img src="${Z.img(m.src)}" alt="${esc(p.title)}${i ? ' — view ' + (i + 1) : ''}" width="600" height="750">`; $$('[data-media]').forEach(b => b.setAttribute('aria-current', +b.dataset.media === i)); };
+    const gal = Z.coverflow ? Z.coverflow($('[data-cf-pdp]'), { reach: 1, onChange: (i) => { st.media = i; } }) : { go() { } };
+    const showMedia = (i) => gal.go(i);
     const variant = () => p.variants.find(v => v.color === (st.color || '') && v.size === (st.size ?? ''));
     const render = () => {
       $$('.color').forEach(b => b.setAttribute('aria-pressed', b.dataset.color === st.color)); const cl = $('[data-color-label]'); if (cl) cl.textContent = st.color || '';
@@ -157,7 +174,7 @@
       note.className = 'stock-note' + (v.stock <= (v.low_stock_at ?? 3) ? ' low' : ''); note.textContent = v.stock <= (v.low_stock_at ?? 3) ? `Only ${v.stock} left` : 'In stock';
       if (st.qty > v.stock) { st.qty = v.stock; $('[data-qty]').value = st.qty; }
     };
-    showMedia(0); render();
+    render();
     root.addEventListener('click', (e) => {
       const t = e.target.closest('button'); if (!t) return;
       if (t.dataset.media !== undefined) showMedia(+t.dataset.media);
