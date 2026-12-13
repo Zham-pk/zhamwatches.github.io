@@ -33,11 +33,24 @@
       }
     }
     const pick = (f, n = 4) => all.filter(f).slice(0, n);
-    grid($('[data-grid="new"]'), pick(p => p.is_new, 8));
-    grid($('[data-grid="best"]'), pick(p => p.is_bestseller, 4));
-    grid($('[data-grid="featured"]'), pick(p => p.is_featured, 4));
-    const sale = pick(p => p.sale_price && Z.stockOf(p) > 0, 4);
-    grid($('[data-grid="offers"]'), sale); if (!sale.length) $('[data-section="offers"]').hidden = true;
+    const lists = { new: pick(p => p.is_new, 8), best: pick(p => p.is_bestseller, 4), offers: pick(p => p.sale_price && Z.stockOf(p) > 0, 4), featured: pick(p => p.is_featured, 4) };
+    Object.keys(lists).forEach(k => grid($(`[data-grid="${k}"]`), lists[k]));
+    const keys = Object.keys(lists).filter(k => lists[k].length), edit = $('[data-edit]');
+    if (!keys.length) edit.hidden = true;
+    else {
+      Object.keys(lists).forEach(k => { if (!lists[k].length) { $(`[data-tab="${k}"]`).hidden = true; $(`[data-panel="${k}"]`).hidden = true; } });
+      const tab = (k) => $(`[data-tab="${k}"]`);
+      const show = (k, focus) => { keys.forEach(x => { const on = x === k; tab(x).setAttribute('aria-selected', String(on)); tab(x).tabIndex = on ? 0 : -1; $(`[data-panel="${x}"]`).hidden = !on; }); if (focus) tab(k).focus(); };
+      show(keys.includes('new') ? 'new' : keys[0]);
+      const list = edit.querySelector('[role="tablist"]');
+      list.addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) show(b.dataset.tab); });
+      list.addEventListener('keydown', (e) => {
+        if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+        const cur = keys.findIndex(x => tab(x).getAttribute('aria-selected') === 'true');
+        const n = e.key === 'Home' ? 0 : e.key === 'End' ? keys.length - 1 : (cur + (e.key === 'ArrowRight' ? 1 : -1) + keys.length) % keys.length;
+        e.preventDefault(); show(keys[n], true);
+      });
+    }
     // tile images from catalogue
     const tileImg = (sel, f) => { const p = all.find(f); const el = $(sel); if (p && el) { el.src = Z.img(p.images[0]); el.alt = p.title; } };
     tileImg('[data-tile="watches"]', p => p.type === 'watches' && p.is_bestseller); tileImg('[data-tile="clothing"]', p => p.type === 'clothing' && p.is_featured);
@@ -232,7 +245,7 @@
     const s = Z.settings || await API.settings(); const root = $('[data-cart]');
     const draw = async () => {
       const lines = await Z.cart.resolve();
-      if (!lines.length) { root.innerHTML = `<div class="empty"><h2>Your cart is empty</h2><p class="muted" style="margin:0 auto 20px">Browse watches and clothing for men and women.</p><a class="btn" href="${Z.url('watches/')}">Shop watches</a> <a class="btn ghost" href="${Z.url('clothing/')}">Shop clothing</a></div>`; return; }
+      if (!lines.length) { root.innerHTML = `<div class="empty"><h1 style="font-size:clamp(1.7rem,3vw,2.5rem)">Your cart is empty</h1><p class="muted" style="margin:0 auto 20px">Browse watches and clothing for men and women.</p><a class="btn" href="${Z.url('watches/')}">Shop watches</a> <a class="btn ghost" href="${Z.url('clothing/')}">Shop clothing</a></div>`; return; }
       const valid = lines.filter(l => l.available && l.stock >= l.qty);
       const sub = valid.reduce((a, l) => a + l.price * l.qty, 0); const fee = deliveryFee(s, sub);
       const code = Z.store.get('coupon', ''); let disc = 0, couponMsg = '', free = false;
@@ -266,9 +279,9 @@
   P.checkout = async () => {
     const s = Z.settings || await API.settings(); const root = $('[data-checkout]');
     const lines = await Z.cart.resolve();
-    if (!lines.length) { root.innerHTML = `<div class="empty"><h2>Your cart is empty</h2><a class="btn" href="${Z.url('shop/')}">Continue shopping</a></div>`; return; }
+    if (!lines.length) { root.innerHTML = `<div class="empty"><h1 style="font-size:clamp(1.7rem,3vw,2.5rem)">Your cart is empty</h1><a class="btn" href="${Z.url('shop/')}">Continue shopping</a></div>`; return; }
     const bad = lines.filter(l => !l.available || l.stock < l.qty);
-    if (bad.length) { root.innerHTML = `<div class="empty"><h2>Some items need attention</h2><p class="muted" style="margin:0 auto 18px">Stock changed for ${bad.length} item(s). Please review your cart.</p><a class="btn" href="${Z.url('cart/')}">Review cart</a></div>`; return; }
+    if (bad.length) { root.innerHTML = `<div class="empty"><h1 style="font-size:clamp(1.7rem,3vw,2.5rem)">Some items need attention</h1><p class="muted" style="margin:0 auto 18px">Stock changed for ${bad.length} item(s). Please review your cart.</p><a class="btn" href="${Z.url('cart/')}">Review cart</a></div>`; return; }
     const methods = Object.entries(s.payment_methods).filter(([, m]) => m.enabled);
     const sub = lines.reduce((a, l) => a + l.price * l.qty, 0); let fee = deliveryFee(s, sub);
     const code = Z.store.get('coupon', ''); let disc = 0, couponOk = false;

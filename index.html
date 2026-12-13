@@ -13,7 +13,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,500&family=Jost:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="zham.css?v=20261212">
+<link rel="stylesheet" href="zham.css?v=20261213">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Organization", "name": "ZHAM", "url": "https://zham-pk.github.io/", "logo": "https://zham-pk.github.io/logo.png", "slogan": "Timeless Style. Everyday Luxury.", "contactPoint": {"@type": "ContactPoint", "telephone": "+92-304-3444895", "contactType": "customer service", "areaServed": "PK", "availableLanguage": ["English", "Urdu"]}}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "name": "ZHAM", "url": "https://zham-pk.github.io/", "potentialAction": {"@type": "SearchAction", "target": "https://zham-pk.github.io/shop?q={search_term_string}", "query-input": "required name=search_term_string"}}</script>
 </head>
@@ -62,6 +62,13 @@
   </div>
 </div></section>
 
+<section class="strip" aria-label="Why shop with ZHAM"><div class="wrap"><ul>
+  <li><svg viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="13"/><path d="M17 9v8l5 3"/></svg><div><b>Chosen with care</b><span>Every product is checked before it is listed</span></div></li>
+  <li><svg viewBox="0 0 34 34" aria-hidden="true"><rect x="5" y="9" width="24" height="17" rx="2"/><path d="M5 14h24"/></svg><div><b>Secure payment</b><span>Easypaisa or JazzCash, verified by us</span></div></li>
+  <li><svg viewBox="0 0 34 34" aria-hidden="true"><path d="M4 22V10h16v12M20 14h6l4 5v3h-26"/><circle cx="10" cy="24" r="2.5"/><circle cx="25" cy="24" r="2.5"/></svg><div><b>Nationwide delivery</b><span>Couriers with a tracking number</span></div></li>
+  <li><svg viewBox="0 0 34 34" aria-hidden="true"><path d="M6 26l3-6a11 11 0 1 1 4 4z"/></svg><div><b>Help on WhatsApp</b><span>Before and after you order</span></div></li>
+</ul></div></section>
+
 <section class="scene3d" data-scene3d hidden aria-labelledby="scene-h"><div class="scene3d-pin"><div class="wrap scene3d-in">
   <div class="scene3d-copy"><h2 id="scene-h">Every part, in its place.</h2>
     <ol class="scene3d-steps">
@@ -76,25 +83,26 @@
 
 <section class="section"><div class="wrap">
   <div class="sec-head"><div><h2>Two collections, one standard</h2><p>Precise watches and considered clothing, chosen to go together.</p></div></div>
-  <div class="split">
-    <a class="tile" href="watches.html"><img data-tile="watches" src="zw-107-1.svg" alt="ZHAM watches" loading="lazy"><span class="cap"><h3>Watches</h3><span class="link">Shop watches</span></span></a>
-    <a class="tile" href="clothing.html"><img data-tile="clothing" src="zc-110-1.svg" alt="ZHAM clothing" loading="lazy"><span class="cap"><h3>Clothing</h3><span class="link">Shop clothing</span></span></a>
+  <div class="split duo">
+    <article class="tile2"><a class="pic" href="watches.html" tabindex="-1" aria-hidden="true"><img data-tile="watches" src="zw-107-1.svg" alt="" loading="lazy"></a>
+      <div class="cap"><h3><a href="watches.html">Watches</a></h3><div class="subs"><a href="men.html?type=watches">Men</a><a href="women.html?type=watches">Women</a><a href="watches.html">Shop all</a></div></div></article>
+    <article class="tile2"><a class="pic" href="clothing.html" tabindex="-1" aria-hidden="true"><img data-tile="clothing" src="zc-110-1.svg" alt="" loading="lazy"></a>
+      <div class="cap"><h3><a href="clothing.html">Clothing</a></h3><div class="subs"><a href="men.html?type=clothing">Men</a><a href="women.html?type=clothing">Women</a><a href="clothing.html">Shop all</a></div></div></article>
   </div>
 </div></section>
 
-<section class="section ivory"><div class="wrap">
-  <div class="sec-head"><div><h2>New arrivals</h2><p>The latest pieces in the store.</p></div><a class="link" href="shop.html?filter=new">See all new arrivals</a></div>
-  <div class="products" data-grid="new"><p class="loading">Loading products…</p></div>
-</div></section>
-
-<section class="section"><div class="wrap">
-  <div class="sec-head"><div><h2>Shop by collection</h2></div></div>
-  <div class="split four">
-    <a class="tile" href="men.html?type=watches"><img data-tile="men-w" src="" alt="" loading="lazy"><span class="cap"><h3>Men's watches</h3></span></a>
-    <a class="tile" href="women.html?type=watches"><img data-tile="women-w" src="" alt="" loading="lazy"><span class="cap"><h3>Women's watches</h3></span></a>
-    <a class="tile" href="men.html?type=clothing"><img data-tile="men" src="" alt="" loading="lazy"><span class="cap"><h3>Men's clothing</h3></span></a>
-    <a class="tile" href="women.html?type=clothing"><img data-tile="women" src="" alt="" loading="lazy"><span class="cap"><h3>Women's clothing</h3></span></a>
-  </div>
+<section class="section ivory edit" data-edit><div class="wrap">
+  <div class="sec-head"><div><h2>The edit</h2><p>Chosen pieces from both collections.</p></div>
+    <div class="tabs" role="tablist" aria-label="Product groups">
+      <button type="button" role="tab" id="tab-new" aria-controls="panel-new" aria-selected="true" data-tab="new">New arrivals</button>
+      <button type="button" role="tab" id="tab-best" aria-controls="panel-best" aria-selected="false" tabindex="-1" data-tab="best">Best sellers</button>
+      <button type="button" role="tab" id="tab-offers" aria-controls="panel-offers" aria-selected="false" tabindex="-1" data-tab="offers">Offers</button>
+      <button type="button" role="tab" id="tab-featured" aria-controls="panel-featured" aria-selected="false" tabindex="-1" data-tab="featured">Featured</button>
+    </div></div>
+  <div role="tabpanel" id="panel-new" aria-labelledby="tab-new" data-panel="new"><div class="products" data-grid="new"><p class="loading">Loading products…</p></div><p class="edit-more"><a class="link" href="shop.html?filter=new">See all new arrivals</a></p></div>
+  <div role="tabpanel" id="panel-best" aria-labelledby="tab-best" data-panel="best" hidden><div class="products" data-grid="best"></div><p class="edit-more"><a class="link" href="shop.html?filter=bestseller">See all best sellers</a></p></div>
+  <div role="tabpanel" id="panel-offers" aria-labelledby="tab-offers" data-panel="offers" hidden><div class="products" data-grid="offers"></div><p class="edit-more"><a class="link" href="shop.html?filter=sale">See all offers</a></p></div>
+  <div role="tabpanel" id="panel-featured" aria-labelledby="tab-featured" data-panel="featured" hidden><div class="products" data-grid="featured"></div><p class="edit-more"><a class="link" href="shop.html?filter=featured">See all featured</a></p></div>
 </div></section>
 
 <section class="editorial">
@@ -102,31 +110,11 @@
   <div class="pic"><img data-editorial-img src="" alt="" loading="lazy"></div>
 </section>
 
-<section class="section"><div class="wrap">
-  <div class="sec-head"><div><h2>Best sellers</h2><p>What customers are choosing most.</p></div><a class="link" href="shop.html?filter=bestseller">See all best sellers</a></div>
-  <div class="products" data-grid="best"></div>
-</div></section>
-
 <section class="section" data-section="video" style="padding-top:0"><div class="wrap"><div class="video-box" data-video></div></div></section>
 
-<section class="section ivory" data-section="offers"><div class="wrap">
-  <div class="sec-head"><div><h2>Special offers</h2><p>Reduced prices while stock lasts.</p></div><a class="link" href="shop.html?filter=sale">See all offers</a></div>
-  <div class="products" data-grid="offers"></div>
-</div></section>
-
-<section class="section"><div class="wrap">
-  <div class="sec-head"><div><h2>Featured</h2></div><a class="link" href="shop.html?filter=featured">See all featured</a></div>
-  <div class="products" data-grid="featured"></div>
-</div></section>
-
-<section class="section ivory"><div class="wrap" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:40px;align-items:center">
-  <div><h2>The ZHAM story</h2><p>ZHAM started with a simple idea: everyday pieces should feel special without being complicated. We bring together watches and clothing for men and women across Pakistan, with clear prices in rupees and honest product details.</p><a class="link" href="about.html">Read our story</a></div>
-  <div class="features" style="grid-template-columns:1fr 1fr">
-    <div><svg class="ico" viewBox="0 0 34 34"><circle cx="17" cy="17" r="13"/><path d="M17 9v8l5 3"/></svg><h3>Chosen with care</h3><p>Every product is checked before it is listed.</p></div>
-    <div><svg class="ico" viewBox="0 0 34 34"><rect x="5" y="9" width="24" height="17" rx="2"/><path d="M5 14h24"/></svg><h3>Secure payment</h3><p>Pay in advance by Easypaisa or JazzCash. We verify every payment.</p></div>
-    <div><svg class="ico" viewBox="0 0 34 34"><path d="M4 22V10h16v12M20 14h6l4 5v3h-26"/><circle cx="10" cy="24" r="2.5"/><circle cx="25" cy="24" r="2.5"/></svg><h3>Nationwide delivery</h3><p>Shipped by trusted couriers with a tracking number.</p></div>
-    <div><svg class="ico" viewBox="0 0 34 34"><path d="M6 26l3-6a11 11 0 1 1 4 4z"/></svg><h3>Help on WhatsApp</h3><p>Real people answer your questions before and after you order.</p></div>
-  </div>
+<section class="section story"><div class="wrap story-in">
+  <h2>Everyday pieces that feel special, without being complicated.</h2>
+  <div><p>ZHAM brings together watches and clothing for men and women across Pakistan, with clear prices in rupees and honest product details.</p><a class="link" href="about.html">Read our story</a></div>
 </div></section>
 
 <section class="section" data-section="reviews"><div class="wrap"><div class="sec-head"><div><h2>What customers say</h2></div></div>
@@ -148,11 +136,11 @@
 </div></footer>
 <a class="wa-float" href="https://wa.me/923043444895" target="_blank" rel="noopener" aria-label="Chat with ZHAM on WhatsApp"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3a13 13 0 00-11.2 19.6L3 29l6.6-1.7A13 13 0 1016 3zm0 23.6c-2 0-4-.6-5.7-1.6l-.4-.2-3.9 1 1-3.8-.3-.4A10.6 10.6 0 1116 26.6zm5.8-7.9c-.3-.2-1.9-.9-2.2-1s-.5-.2-.7.2-.8 1-1 1.2-.4.2-.7 0a8.7 8.7 0 01-4.3-3.8c-.3-.6.3-.5 1-1.7.1-.2 0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6a1.2 1.2 0 00-.9.4 3.6 3.6 0 00-1.1 2.7 6.3 6.3 0 001.3 3.3 14.4 14.4 0 005.5 4.9c2 .9 2.8.9 3.9.8a3.3 3.3 0 002.1-1.5 2.7 2.7 0 00.2-1.5c-.1-.2-.3-.3-.6-.5z"/></svg></a>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="config.js?v=20261212"></script>
-<script src="demo-data.js?v=20261212"></script>
-<script src="api.js?v=20261212"></script>
-<script src="app.js?v=20261212"></script>
-<script src="motion.js?v=20261212"></script>
-<script src="stage3d.js?v=20261212"></script><script src="pages.js?v=20261212"></script>
+<script src="config.js?v=20261213"></script>
+<script src="demo-data.js?v=20261213"></script>
+<script src="api.js?v=20261213"></script>
+<script src="app.js?v=20261213"></script>
+<script src="motion.js?v=20261213"></script>
+<script src="stage3d.js?v=20261213"></script><script src="pages.js?v=20261213"></script>
 </body>
 </html>
