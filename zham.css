@@ -648,3 +648,21 @@ html.intro-on { overflow: hidden; }
 .btn.glow::after { filter: blur(7px); opacity: .85; z-index: -2; padding: 3px; }
 @keyframes glow-turn { to { --glow-a: 360deg; } }
 @media (prefers-reduced-motion: reduce) { .btn.glow::before, .btn.glow::after { animation: none; } }
+
+
+/* ---- Admin "Quick post" (add a product like a social-media post) ---- */
+.qform .field { margin-bottom: 18px; }
+.qform .field > label { display: block; margin-bottom: 8px; font-weight: 500; }
+.qform input:not([type=radio]):not([type=checkbox]), .qform textarea { font-size: 1rem; min-height: 48px; }
+.qfile { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.qadd { display: flex; align-items: center; justify-content: center; min-height: 96px; padding: 12px; border: 2px dashed var(--gold-dark); background: #FBFAF6; color: var(--gold-dark); font-weight: 500; text-align: center; cursor: pointer; }
+.qfile:focus-visible + .qadd { outline: 2px solid var(--black); outline-offset: 2px; }
+.seg { display: flex; flex-wrap: wrap; gap: 8px; }
+.seg input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.seg label { flex: 1 1 auto; min-height: 48px; padding: 0 18px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #D6D3CC; background: #fff; cursor: pointer; font-weight: 400; margin: 0; }
+.seg input:checked + label { background: var(--black); color: #fff; border-color: var(--black); }
+.seg input:focus-visible + label { outline: 2px solid var(--gold-dark); outline-offset: 2px; }
+.qchips { display: flex; flex-wrap: wrap; gap: 8px; }
+.qopt { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px; border: 1px solid #D6D3CC; background: #fff; cursor: pointer; font-weight: 400; margin: 0; }
+.qopt input { width: 20px; height: 20px; accent-color: var(--black); }
+.qform [data-qpost] { width: 100%; min-height: 52px; font-size: 1rem; }
