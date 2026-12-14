@@ -13,6 +13,16 @@
     m.style.width = 'min(920px, calc(100vw - 24px))'; m.innerHTML = `<button class="icon-btn x" aria-label="Close">✕</button>` + html;
     const close = () => { m.classList.remove('open'); bg.classList.remove('open'); }; m.querySelector('.x').onclick = close; bg.onclick = close; m.classList.add('open'); bg.classList.add('open'); return { el: m, close }; };
   const dayStart = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+  /* Phone photos are 3-8 MB; the shop only needs ~1400 px. Shrinks images before upload (videos and unknown types pass through unchanged). */
+  const shrink = (file, max = 1400) => new Promise((resolve) => {
+    if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type)) return resolve(file);
+    const url = URL.createObjectURL(file); const img = new Image();
+    img.onload = () => { try {
+        const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)); const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+        const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h);
+        c.toBlob((b) => { URL.revokeObjectURL(url); if (!b || (k === 1 && b.size >= file.size)) return resolve(file); resolve(new File([b], (file.name.replace(/\.[^.]+$/, '') || 'photo') + '.jpg', { type: 'image/jpeg' })); }, 'image/jpeg', 0.84);
+      } catch (e) { URL.revokeObjectURL(url); resolve(file); } };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(file); }; img.src = url; });
 
   P.admin = async () => {
     const root = $('[data-admin]');
@@ -186,12 +196,12 @@
   /* ---------- PRODUCTS ---------- */
   S.products = async () => {
     const rows = await A.products();
-    view().innerHTML = `<div class="sec-head"><div><h1 style="font-size:2rem;margin:0">Products</h1><p>${rows.length} products · ${rows.filter(p => p.is_demo).length} demo</p></div><span><button class="btn sm" data-new>Add product</button>${rows.some(p => p.is_demo) ? ' <button class="btn sm ghost" data-del-demo>Delete all demo products</button>' : ''}</span></div>
+    view().innerHTML = `<div class="sec-head"><div><h1 style="font-size:2rem;margin:0">Products</h1><p>${rows.length} products · ${rows.filter(p => p.is_demo).length} demo</p></div><span><button class="btn sm gold" data-quick>＋ Quick post</button> <button class="btn sm ghost" data-new>Add product (all options)</button>${rows.some(p => p.is_demo) ? ' <button class="btn sm ghost" data-del-demo>Delete all demo products</button>' : ''}</span></div>
       <input type="search" data-pq placeholder="Search by name or SKU" aria-label="Search products" style="max-width:360px;margin-bottom:16px"><div class="scroll-x"><table class="tbl" data-ptable></table></div>`;
     const draw = (q = '') => { const r = rows.filter(p => (p.title + p.sku).toLowerCase().includes(q.toLowerCase()));
       $('[data-ptable]').innerHTML = `<tr><th></th><th>Product</th><th>SKU</th><th>Price</th><th>Stock</th><th>Flags</th><th></th></tr>` + r.map(p => `<tr><td><img src="${Z.img(p.images[0])}" alt="" style="width:48px;aspect-ratio:4/5;object-fit:cover;background:var(--ivory)"></td><td>${esc(p.title)}${p.is_demo ? ' <span class="tag demo">Demo</span>' : ''}${p.active === false ? ' <span class="badge">Hidden</span>' : ''}<br><span class="small muted">${esc(p.category_name || p.category || '')} · ${p.gender}</span></td><td>${esc(p.sku)}</td><td>${p.sale_price ? `${money(p.sale_price)} <s class="muted">${money(p.price)}</s>` : money(p.price)}</td><td>${Z.stockOf(p)}</td><td class="small">${[p.is_featured && 'Featured', p.is_new && 'New', p.is_bestseller && 'Best seller'].filter(Boolean).join(', ')}</td><td><button class="btn sm ghost" data-edit="${p.id}">Edit</button></td></tr>`).join(''); };
     draw(); $('[data-pq]').oninput = (e) => draw(e.target.value);
-    $('[data-new]').onclick = () => productForm(null);
+    $('[data-new]').onclick = () => productForm(null); $('[data-quick]').onclick = () => quickPost();
     view().onclick = async (e) => { const b = e.target.closest('[data-edit]'); if (b) productForm(rows.find(p => p.id === b.dataset.edit));
       if (e.target.closest('[data-del-demo]') && confirm('Delete all demo products? Orders that used them keep their saved details.')) { for (const p of rows.filter(x => x.is_demo)) await A.deleteProduct(p.id); S.products(); } };
   };
@@ -232,7 +242,7 @@
       if (t.dataset.vrm) { vars.splice(+t.dataset.vrm, 1); drawVars(); }
       if (t.hasAttribute('data-pdel') && confirm('Delete this product permanently? (To hide it temporarily, untick “Visible in store” instead.)')) { await A.deleteProduct(p.id); m.close(); S.products(); }
     });
-    el.querySelector('#pimg').onchange = async (e) => { for (const file of e.target.files) { if (file.size > 50 * 1024 * 1024) { Z.toast(file.name + ' is larger than 50 MB'); continue; } try { Z.toast('Uploading ' + file.name + '…'); const url = await A.uploadMedia(file); media.push({ src: url, type: file.type.startsWith('video') ? 'video' : 'img' }); drawMedia(); } catch (err) { Z.toast(Z.errMsg(err)); } } e.target.value = ''; };
+    el.querySelector('#pimg').onchange = async (e) => { for (const file of e.target.files) { if (file.size > 50 * 1024 * 1024) { Z.toast(file.name + ' is larger than 50 MB'); continue; } try { Z.toast('Uploading ' + file.name + '…'); const url = await A.uploadMedia(await shrink(file)); media.push({ src: url, type: file.type.startsWith('video') ? 'video' : 'img' }); drawMedia(); } catch (err) { Z.toast(Z.errMsg(err)); } } e.target.value = ''; };
     f.onsubmit = async (e) => { e.preventDefault(); const msg = el.querySelector('[data-pmsg]');
       const specs = {}; f.specs.value.split('\n').forEach(l => { const i = l.indexOf(':'); if (i > 0) specs[l.slice(0, i).trim()] = l.slice(i + 1).trim(); });
       let chart = null; const cl = f.size_chart.value.trim().split('\n').map(l => l.split(',').map(x => x.trim())).filter(r => r.join('')); if (cl.length > 1) chart = { columns: cl[0], rows: cl.slice(1) };
@@ -247,6 +257,79 @@
           images: media.filter(x => x.type === 'img').map(x => x.src), videos: media.filter(x => x.type === 'video').map(x => x.src), is_featured: f.is_featured.checked, is_new: f.is_new.checked, is_bestseller: f.is_bestseller.checked, active: f.active.checked, is_demo: isNew ? false : p.is_demo },
           vv.map(v => ({ id: v._new ? null : v.id, sku: v.sku.trim(), color: (v.color || '').trim(), size: (v.size || '').trim(), stock: v.stock || 0, stockDelta: v.stockDelta || 0, low_stock_at: v.low_stock_at })));
         Z.toast('Product saved'); m.close(); S.products(); } catch (err) { Z.busy(btn, false); say(msg, Z.errMsg(err)); } };
+  }
+
+  /* ---------- QUICK POST: add a product like a social-media post (photos + a few lines), no files, no SKU/slug typing ---------- */
+  async function quickPost() {
+    const [cats, prods] = await Promise.all([A.categories(), A.products()]);
+    const existing = prods.map(p => ({ sku: p.sku, slug: p.slug })); // copy: never push into the real list
+    const photos = []; let pending = 0;
+    const slugify = (t) => String(t).normalize('NFKD').replace(/[^\x00-\x7F]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+    const list = (v) => String(v || '').split(/[,،\n]/).map(x => x.trim()).filter(Boolean);
+    const form = () => `<h2>Quick post</h2>
+      <p class="small muted" style="margin-top:-4px">Add a product like a post: photos, a few lines, then Post. Use only your own photos and products that do not show another brand’s name or logo.</p>
+      <form class="qform" data-qform novalidate>
+        <div class="field"><label>1. Photos <span class="muted">(the first one is the main photo)</span></label>
+          <div class="media-row" data-qthumbs></div>
+          <input class="qfile" id="qimg" type="file" multiple accept="image/jpeg,image/png,image/webp"><label class="qadd" for="qimg">＋ Tap to add photos</label></div>
+        <div class="field"><label id="qtl">2. What is it?</label><div class="seg" role="radiogroup" aria-labelledby="qtl">
+          <input type="radio" name="type" id="qt1" value="watches" checked><label for="qt1">Watch</label><input type="radio" name="type" id="qt2" value="clothing"><label for="qt2">Clothing</label></div></div>
+        <div class="field"><label id="qgl">3. Who is it for?</label><div class="seg" role="radiogroup" aria-labelledby="qgl">
+          <input type="radio" name="gender" id="qg1" value="men" checked><label for="qg1">Men</label><input type="radio" name="gender" id="qg2" value="women"><label for="qg2">Women</label><input type="radio" name="gender" id="qg3" value="unisex"><label for="qg3">Both</label></div></div>
+        <div class="field"><label for="qname">4. Name</label><input id="qname" name="title" maxlength="140" placeholder="e.g. Classic Steel Watch" autocomplete="off"></div>
+        <div class="grid-2"><div class="field"><label for="qprice">5. Price (Rs)</label><input id="qprice" name="price" type="number" inputmode="numeric" min="1" placeholder="5000"></div>
+          <div class="field"><label for="qsale">Sale price (Rs) <span class="muted">optional</span></label><input id="qsale" name="sale_price" type="number" inputmode="numeric" min="1" placeholder="3499"></div></div>
+        <div class="field"><label for="qcol">6. Colours <span class="muted">(separate with commas; leave empty if only one)</span></label><input id="qcol" name="colors" placeholder="Silver, Black" autocomplete="off"></div>
+        <div class="field" data-qsizes hidden><label for="qsz">Sizes <span class="muted">(separate with commas)</span></label><input id="qsz" name="sizes" placeholder="S, M, L, XL" autocomplete="off"></div>
+        <div class="field"><label for="qstock">7. How many do you have? <span class="muted">(for each colour / size)</span></label><input id="qstock" name="stock" type="number" inputmode="numeric" min="0" value="5"></div>
+        <div class="field"><label for="qdesc">8. Description <span class="muted">(a few lines — write only what is true)</span></label><textarea id="qdesc" name="description" maxlength="5000" rows="4" placeholder="e.g. Stainless steel case with a steel bracelet. Quartz movement."></textarea></div>
+        <div class="field"><label id="qll">9. Show it as</label><div class="qchips" role="group" aria-labelledby="qll">
+          <label class="qopt"><input type="checkbox" name="is_new" checked> New arrival</label><label class="qopt"><input type="checkbox" name="is_featured"> Featured (home page strip)</label><label class="qopt"><input type="checkbox" name="is_bestseller"> Best seller</label></div></div>
+        <p class="form-msg" data-qmsg role="status"></p>
+        <button class="btn gold" data-qpost>Post product</button></form>`;
+    const m = modal(form()); const el = m.el;
+    const f = () => el.querySelector('[data-qform]');
+    const drawThumbs = () => { el.querySelector('[data-qthumbs]').innerHTML = photos.map((src, i) => `<div class="mthumb"><img src="${Z.img(src)}" alt="Photo ${i + 1}"><button type="button" data-qrm="${i}" aria-label="Remove photo ${i + 1}">✕</button>${i ? `<button type="button" data-qfirst="${i}" class="small">Make main</button>` : '<span class="small">Main</span>'}</div>`).join(''); };
+    const wire = () => {
+      drawThumbs();
+      f().addEventListener('change', async (e) => { const t = e.target;
+        if (t.name === 'type') el.querySelector('[data-qsizes]').hidden = t.value !== 'clothing';
+        if (t.id !== 'qimg') return;
+        const files = [...t.files]; t.value = '';
+        for (const file of files) { if (photos.length + pending >= 8) { Z.toast('You can add up to 8 photos'); break; }
+          pending++; const b = el.querySelector('[data-qpost]'); if (b) b.disabled = true;
+          try { Z.toast('Preparing ' + file.name + '…'); photos.push(await A.uploadMedia(await shrink(file))); drawThumbs(); }
+          catch (err) { Z.toast(Z.errMsg(err)); }
+          pending--; if (!pending && b) b.disabled = false; } });
+      el.querySelector('[data-qthumbs]').addEventListener('click', (e) => { const t = e.target.closest('button'); if (!t) return;
+        if (t.dataset.qrm) photos.splice(+t.dataset.qrm, 1); if (t.dataset.qfirst) { const [x] = photos.splice(+t.dataset.qfirst, 1); photos.unshift(x); } drawThumbs(); });
+      f().onsubmit = async (e) => { e.preventDefault(); const msg = el.querySelector('[data-qmsg]'); const q = f();
+        const title = q.title.value.trim(), price = parseInt(q.price.value), sale = q.sale_price.value ? parseInt(q.sale_price.value) : null, type = q.type.value, gender = q.gender.value;
+        const stock = q.stock.value === '' ? 5 : parseInt(q.stock.value);
+        if (pending) return say(msg, 'Please wait, photos are still uploading.');
+        if (!photos.length) return say(msg, 'Add at least one photo.');
+        if (!title) return say(msg, 'Write the product name.');
+        if (!(price > 0)) return say(msg, 'Write the price, e.g. 5000.');
+        if (sale && sale >= price) return say(msg, 'The sale price must be lower than the price.');
+        if (!(stock >= 0)) return say(msg, 'Write how many you have (0 or more).');
+        const colours = list(q.colors.value), sizes = type === 'clothing' ? list(q.sizes.value) : [];
+        const nums = existing.map(p => /^ZH-(\d+)$/.exec(p.sku || '')).filter(Boolean).map(x => +x[1]); const n = (nums.length ? Math.max(...nums) : 0) + 1; const sku = 'ZH-' + String(n).padStart(3, '0');
+        let slug = slugify(title) || 'product-' + n; if (slug.length < 3) slug += '-' + n; if (existing.some(p => p.slug === slug)) slug += '-' + n;
+        const want = type === 'watches' ? (gender === 'women' ? 'womens-watches' : gender === 'men' ? 'mens-watches' : 'classic-watches') : 'casual-wear';
+        const cat = cats.find(c => c.slug === want) || cats.find(c => c.type === type) || cats[0];
+        const vars = []; (colours.length ? colours : ['']).forEach(c => (sizes.length ? sizes : ['']).forEach(z => vars.push({ id: null, sku: `${sku}-${vars.length + 1}`, color: c, size: z, stock, stockDelta: 0 })));
+        const btn = q.querySelector('[data-qpost]'); Z.busy(btn, true, 'Posting…');
+        try {
+          await A.saveProduct({ title, sku, slug, type, category: cat ? cat.slug : '', gender, price, sale_price: sale, description: q.description.value.trim(), specs: {}, size_chart: null,
+            images: photos.slice(), videos: [], is_featured: q.is_featured.checked, is_new: q.is_new.checked, is_bestseller: q.is_bestseller.checked, active: true, is_demo: false }, vars);
+          existing.push({ sku, slug }); S.products();
+          el.innerHTML = `<button class="icon-btn x" aria-label="Close">✕</button><h2>Posted ✓</h2><p><strong>${esc(title)}</strong> is now in your store with ${photos.length} photo${photos.length === 1 ? '' : 's'}.</p>
+            <p><a class="btn sm" href="${Z.url('product/?p=' + slug)}" target="_blank" rel="noopener">View on the site</a></p><p><button class="btn gold" data-qagain>Post another</button> <button class="btn ghost" data-qdone>Done</button></p>`;
+          el.querySelector('.x').onclick = m.close; el.querySelector('[data-qdone]').onclick = m.close;
+          el.querySelector('[data-qagain]').onclick = () => { photos.length = 0; el.innerHTML = `<button class="icon-btn x" aria-label="Close">✕</button>` + form(); el.querySelector('.x').onclick = m.close; wire(); };
+        } catch (err) { Z.busy(btn, false); say(msg, Z.errMsg(err)); } };
+    };
+    wire();
   }
 
   /* ---------- INVENTORY ---------- */
@@ -340,7 +423,7 @@
         <button class="btn">Save homepage</button><p class="form-msg"></p><p class="small muted">The hero picture and product sections use your products marked Featured, New arrival, Best seller and Sale.</p></form>
       <form class="pay-card" data-pages><h2 style="font-size:1.2rem">Page text</h2><p class="small muted">Leave a box empty to keep the default text. Use “## ” at the start of a line for a heading and “- ” for bullet points.</p>
         ${PAGES.map(([k, l]) => `<div class="field"><label for="pg-${k}">${l}</label><textarea id="pg-${k}" name="${k}" style="min-height:140px">${esc(pg[k] || '')}</textarea></div>`).join('')}<button class="btn">Save pages</button><p class="form-msg"></p></form>`;
-    view().addEventListener('change', async (e) => { const t = e.target; if (!t.dataset.up || !t.files[0]) return; try { Z.toast('Uploading…'); const url = await A.uploadMedia(t.files[0]); view().querySelector(`[name="${t.dataset.up}"]`).value = url; Z.toast('Uploaded — press Save homepage'); } catch (err) { Z.toast(Z.errMsg(err)); } });
+    view().addEventListener('change', async (e) => { const t = e.target; if (!t.dataset.up || !t.files[0]) return; try { Z.toast('Uploading…'); const url = await A.uploadMedia(await shrink(t.files[0], 2000)); view().querySelector(`[name="${t.dataset.up}"]`).value = url; Z.toast('Uploaded — press Save homepage'); } catch (err) { Z.toast(Z.errMsg(err)); } });
     $('[data-home]').onsubmit = async (e) => { e.preventDefault(); const f = e.target; try { await A.saveSetting('home', { ...h, hero_title: f.hero_title.value, hero_subtitle: f.hero_subtitle.value, promo_video: f.promo_video.value.trim(), promo_poster: f.promo_poster.value.trim(), instagram_handle: f.instagram_handle.value.trim().replace(/^@/, ''), intro: f.intro.checked, scene3d: f.scene3d.checked, film: f.film.checked, film_t1: f.film_t1.value.trim(), film_s1: f.film_s1.value.trim(), film_t2: f.film_t2.value.trim(), film_s2: f.film_s2.value.trim(), film_video: f.film_video.value.trim() }); say(f.querySelector('.form-msg'), 'Saved', true); } catch (err) { say(f.querySelector('.form-msg'), Z.errMsg(err)); } };
     $('[data-pages]').onsubmit = async (e) => { e.preventDefault(); const f = e.target; const v = {}; PAGES.forEach(([k]) => v[k] = f[k].value); try { await A.saveSetting('pages', v); say(f.querySelector('.form-msg'), 'Saved', true); } catch (err) { say(f.querySelector('.form-msg'), Z.errMsg(err)); } };
   };
