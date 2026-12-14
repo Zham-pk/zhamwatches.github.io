@@ -10,8 +10,8 @@
       stored in the visitor's own browser — not for real customers).
    ===================================================================== */
 window.ZHAM_CONFIG = {
-  SUPABASE_URL: '',        // e.g. 'https://abcdefghij.supabase.co'
-  SUPABASE_ANON_KEY: '',   // e.g. 'eyJhbGciOiJIUzI1NiIsInR5cCI6...'
+  SUPABASE_URL: 'https://pbekdkmnfxoynuamvysb.supabase.co',        // e.g. 'https://abcdefghij.supabase.co'
+  SUPABASE_ANON_KEY: 'sb_publishable_lR70jNnL5CBn-i35osfJXw_p_XJPuDF',   // e.g. 'eyJhbGciOiJIUzI1NiIsInR5cCI6...'
   SITE_URL: 'https://zham-pk.github.io', // your public address (no trailing slash)
   GA_MEASUREMENT_ID: '',   // optional Google Analytics 4 ID, e.g. 'G-XXXXXXX'
 
