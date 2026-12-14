@@ -19,9 +19,7 @@ window.ZHAM_DEMO_PRODUCTS = [
 },
 "size_chart": null,
 "images": [
-"assets/img/demo/zw-101-1.svg",
-"assets/img/demo/zw-101-2.svg"
-],
+c91e533dc0b04e8cb547043283cc9af2.jpg],
 "videos": [],
 "is_featured": true,
 "is_new": false,
@@ -54,8 +52,8 @@ window.ZHAM_DEMO_PRODUCTS = [
 "type": "watches",
 "category": "formal-watches",
 "gender": "men",
-"price": 16900,
-"sale_price": null,
+"price": 5000,
+"sale_price": 3499,
 "specs": {
 "Case": "43 mm (demo)",
 "Movement": "Quartz chronograph (demo)",
