@@ -14,7 +14,11 @@
   P.home = async () => {
     const [all, s] = [await API.products(), Z.settings || await API.settings()];
     const h = s.home || {};
-    if (h.hero_title) $('[data-hero-title]').textContent = h.hero_title;
+    const ht = $('[data-hero-title]');
+    if (h.hero_title && ht && h.hero_title !== (ht.getAttribute('aria-label') || ht.textContent.trim())) {
+      if (Z.splitText && Z.splitText.reset) Z.splitText.reset(ht);
+      ht.textContent = h.hero_title; if (Z.splitText) Z.splitText(ht);
+    }
     if (h.hero_subtitle) $('[data-hero-sub]').textContent = h.hero_subtitle;
     // hero coverflow: featured products first, watches and clothing alternating
     const stage = $('[data-cf-hero]');
@@ -160,8 +164,9 @@
         <div class="opt-group"><div class="lbl">Quantity</div><div class="qty"><button type="button" data-q="-1" aria-label="Decrease quantity">−</button><input type="number" value="1" min="1" max="10" aria-label="Quantity" data-qty><button type="button" data-q="1" aria-label="Increase quantity">+</button></div></div>
         <p class="stock-note" data-stock aria-live="polite"></p>
         <div class="buy-row"><button class="btn" data-add>Add to cart</button><button class="btn ghost" data-buy>Buy now</button><button class="icon-btn" data-wish="${p.id}" aria-pressed="${Z.wish.has(p.id)}" aria-label="Add to wishlist" style="border:1px solid #D6D3CC;border-radius:2px;width:48px;height:48px">${Z.icon('heart')}</button></div>
-        <label class="opt small"><input type="checkbox" data-compare="${p.id}" ${Z.compare.ids().includes(p.id) ? 'checked' : ''}> Add to compare</label>
+        <div class="pdp-tools"><label class="opt small"><input type="checkbox" data-compare="${p.id}" ${Z.compare.ids().includes(p.id) ? 'checked' : ''}> Add to compare</label><button type="button" class="share-link" data-share aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><circle cx="18" cy="5.5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="18.5" r="2.6"/><path d="M8.3 10.7l7.4-4M8.3 13.3l7.4 4"/></svg><span>Share</span></button></div>
         <div class="notice">100% advance payment via ${Object.values(s.payment_methods).filter(m => m.enabled).map(m => esc(m.label)).join(' or ')}. Your order is confirmed after we verify the payment.</div>
+        ${s.store && s.store.whatsapp ? `<p class="small" style="margin:-4px 0 10px"><a class="link" data-wa-ask href="${Z.waLink(s.store.whatsapp, 'Hello ZHAM, I have a question about ' + p.title + ' ' + Z.abs('product/?p=' + p.slug))}" target="_blank" rel="noopener">Ask a question about this on WhatsApp</a></p>` : ''}
         <details class="acc" open><summary>Description</summary><div class="body"><p>${esc(p.description).replace(/\n/g, '<br>')}</p></div></details>
         ${specs.length ? `<details class="acc"><summary>${p.type === 'watches' ? 'Specifications' : 'Fabric & fit'}</summary><div class="body"><table class="specs">${specs.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}<tr><th>SKU</th><td>${esc(p.sku)}</td></tr></table></div></details>` : ''}
         <details class="acc"><summary>Delivery & payment</summary><div class="body"><p>${esc(s.delivery.note || '')}</p><p>Delivery charge: ${s.delivery.flat_fee ? money(s.delivery.flat_fee) + (s.delivery.free_over ? ` (free on orders over ${money(s.delivery.free_over)})` : '') : 'shown at checkout'}.</p><p><a class="link" href="${Z.url('shipping-policy/')}">Shipping policy</a></p></div></details>
@@ -195,17 +200,135 @@
       if (t.dataset.size !== undefined) { st.size = t.dataset.size; render(); }
       if (t.dataset.q) { const v = variant(); st.qty = Math.max(1, Math.min(st.qty + +t.dataset.q, Math.min(10, v ? v.stock : 10))); $('[data-qty]').value = st.qty; }
       if (t.hasAttribute('data-size-chart')) openChart();
+      if (t.hasAttribute('data-share')) openShare(t);
       if (t.hasAttribute('data-add') || t.hasAttribute('data-buy')) {
         if (sizes.length && st.size === null) { $('[data-stock]').textContent = 'Please select a size first'; $('[data-stock]').className = 'stock-note out'; $('[data-sizes]').scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
         const v = variant(); if (!v || v.stock <= 0) return;
         const inCart = (Z.cart.items().find(i => i.variant_id === v.id) || {}).qty || 0;
         if (inCart + st.qty > v.stock) { Z.toast(`Only ${v.stock} available — you already have ${inCart} in your cart`); return; }
         Z.cart.add({ product_id: p.id, variant_id: v.id, qty: st.qty, title: p.title, color: v.color, size: v.size, image: p.images[colors.indexOf(v.color)] || p.images[0], slug: p.slug, sku: v.sku });
-        if (t.hasAttribute('data-buy')) location.href = Z.url('checkout/'); else Z.toast('Added to cart', 'View cart', Z.url('cart/'));
+        if (t.hasAttribute('data-buy')) location.href = Z.url('checkout/');
+        else if (Z.cartAdded) {
+          Z.cartAdded({ src: Z.img(p.images[colors.indexOf(v.color)] || p.images[0] || ''), title: p.title, color: v.color, size: v.size, qty: st.qty,
+            img: $('[data-cf-pdp] .cf-item[data-a="0"] img') || $('[data-cf-pdp] .cf-item img'), from: t });
+          if (Z.btnDone) Z.btnDone(t);
+        } else Z.toast('Added to cart', 'View cart', Z.url('cart/'));
       }
     });
     $('[data-qty]').addEventListener('change', (e) => { const v = variant(); st.qty = Math.max(1, Math.min(+e.target.value || 1, Math.min(10, v ? v.stock : 10))); e.target.value = st.qty; });
     root.addEventListener('change', (e) => { if (e.target.dataset.compare) e.target.checked = Z.compare.toggle(e.target.dataset.compare); });
+    /* ---- share this product: WhatsApp, Facebook, Messenger, copy link, the phone's own share menu,
+       and a ready-made ZHAM picture (Story / Post) for Instagram. Instagram does not let a website post
+       for you or add a clickable link, so the picture is saved / shared and the link is copied for you. ---- */
+    function openShare(opener) {
+      const url = Z.abs('product/?p=' + p.slug), enc = encodeURIComponent;
+      const left = Z.stockOf(p), avail = left <= 0 ? 'Sold out' : left <= 3 ? `Only ${left} left` : 'In stock';
+      const price = money(API.effPrice(p)) + (p.sale_price ? ` (was ${money(p.price)})` : '');
+      const blurb = (p.description || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+      const head = `${p.title}\n${price} · ${avail}${blurb ? '\n' + blurb + (p.description.length > 140 ? '…' : '') : ''}`;
+      const pic = () => p.images[colors.indexOf(st.color)] || p.images[0] || '';
+      const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+      let m = $('#share-modal'); if (!m) { m = document.createElement('div'); m.id = 'share-modal'; m.className = 'modal share-sheet'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'Share this product'); document.body.appendChild(m); }
+      const bg = $('.drawer-bg') || document.body.appendChild(Object.assign(document.createElement('div'), { className: 'drawer-bg' }));
+      m.innerHTML = `<button class="icon-btn x" aria-label="Close">✕</button><h2>Share this product</h2>
+        <div class="sh-card"><img src="${esc(Z.img(pic()))}" alt=""><div><strong>${esc(p.title)}</strong><div class="price">${Z.priceHtml(p)}</div><span class="small muted">${avail}</span></div></div>
+        <div class="sh-grid">
+          ${typeof navigator.share === 'function' ? '<button type="button" class="sh-btn primary" data-sh="native">Share with your phone’s apps</button>' : ''}
+          <a class="sh-btn" data-sh="wa" href="https://wa.me/?text=${enc(head + '\n' + url)}" target="_blank" rel="noopener">WhatsApp</a>
+          <a class="sh-btn" data-sh="fb" href="https://www.facebook.com/sharer/sharer.php?u=${enc(url)}" target="_blank" rel="noopener">Facebook</a>
+          <button type="button" class="sh-btn" data-sh="msgr">Messenger</button>
+          <button type="button" class="sh-btn" data-sh="copy">Copy link</button>
+        </div>
+        <div class="sh-ig"><h3>Instagram</h3>
+          <p class="small muted">Instagram does not let a website post for you or add a clickable link. So: make the picture, post it in Instagram (Story, Post or message), and paste the link, which is copied for you, into a Link sticker or your bio.</p>
+          <div class="sh-grid"><button type="button" class="sh-btn" data-sh="story">Story picture</button><button type="button" class="sh-btn" data-sh="post">Post picture</button></div></div>
+        <p class="small muted sh-note" role="status" aria-live="polite"></p>`;
+      const note = m.querySelector('.sh-note'), say = (t) => { note.textContent = t; };
+      const copy = async () => {
+        try { await navigator.clipboard.writeText(url); return true; } catch (e) {
+          const ta = document.createElement('textarea'); ta.value = url; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;left:-999px;top:0;opacity:0';
+          document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (x) { /* not allowed */ } ta.remove(); return ok;
+        }
+      };
+
+      // the ZHAM picture (1080 wide: Story 1080x1920, Post 1080x1350)
+      const makePicture = async (kind) => {
+        const story = kind === 'story', W = 1080, H = story ? 1920 : 1350;
+        const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+        const cs = getComputedStyle(document.body), serif = cs.getPropertyValue('--serif').trim() || 'Georgia, serif', sans = cs.getPropertyValue('--sans').trim() || 'sans-serif';
+        try { await Promise.race([Promise.all([document.fonts.load(`500 64px ${serif}`), document.fonts.load(`500 30px ${sans}`)]), new Promise((r) => setTimeout(r, 1500))]); } catch (e) { /* fall back to the system fonts */ }
+        const img = await new Promise((res) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => res(null); im.src = Z.img(pic()); });
+        const spaced = (t, y, font, color, gap) => { c.font = font; c.fillStyle = color; c.textAlign = 'left'; const ch = [...t], ws = ch.map((x) => c.measureText(x).width); let x = (W - (ws.reduce((a, b) => a + b, 0) + gap * (ch.length - 1))) / 2; ch.forEach((g, i) => { c.fillText(g, x, y); x += ws[i] + gap; }); c.textAlign = 'center'; };
+        const wrap = (t, max, maxLines) => {
+          const out = []; let cur = ''; for (const w of String(t).split(/\s+/)) { const test = cur ? cur + ' ' + w : w; if (c.measureText(test).width > max && cur) { out.push(cur); cur = w; } else cur = test; } out.push(cur);
+          if (out.length > maxLines) { let last = out.slice(maxLines - 1).join(' '); while (c.measureText(last + '…').width > max && last.length > 1) last = last.slice(0, -1); out.length = maxLines - 1; out.push(last.trimEnd() + '…'); }
+          return out;
+        };
+        const draw = (photo) => {
+          c.clearRect(0, 0, W, H); c.fillStyle = '#F8F7F4'; c.fillRect(0, 0, W, H);
+          c.strokeStyle = '#B89B62'; c.lineWidth = 2; c.strokeRect(34, 34, W - 68, H - 68); c.textBaseline = 'alphabetic'; c.textAlign = 'center';
+          const top = story ? 300 : 116;
+          spaced('ZHAM', top, `500 ${story ? 84 : 66}px ${serif}`, '#111111', story ? 34 : 28);
+          spaced('TIMELESS STYLE. EVERYDAY LUXURY.', top + (story ? 52 : 42), `400 ${story ? 22 : 19}px ${sans}`, '#777777', 5);
+          const pw = story ? 700 : 520, ph = Math.round(pw * 1.25), px = (W - pw) / 2, py = top + (story ? 100 : 74);
+          c.save(); c.shadowColor = 'rgba(0,0,0,.15)'; c.shadowBlur = 40; c.shadowOffsetY = 14; c.fillStyle = '#FFFFFF'; c.fillRect(px, py, pw, ph); c.restore();
+          c.save(); c.beginPath(); c.rect(px, py, pw, ph); c.clip();
+          if (photo) { const k = Math.max(pw / photo.width, ph / photo.height), dw = photo.width * k, dh = photo.height * k; c.drawImage(photo, px + (pw - dw) / 2, py + (ph - dh) / 2, dw, dh); }
+          else { const g = c.createLinearGradient(px, py, px + pw, py + ph); g.addColorStop(0, '#F1EDE4'); g.addColorStop(1, '#D9C7A3'); c.fillStyle = g; c.fillRect(px, py, pw, ph); c.fillStyle = 'rgba(17,17,17,.12)'; c.font = `500 ${pw / 4}px ${serif}`; c.textAlign = 'center'; c.fillText('ZHAM', W / 2, py + ph / 2 + pw / 12); }
+          c.restore();
+          let y = py + ph + (story ? 96 : 70);
+          const lh = story ? 64 : 52; c.font = `500 ${story ? 54 : 44}px ${serif}`; c.fillStyle = '#111111'; c.textAlign = 'center';
+          const lines = wrap(p.title, W - 200, 2); lines.forEach((ln, i) => c.fillText(ln, W / 2, y + i * lh)); y += (lines.length - 1) * lh + (story ? 78 : 62);
+          const sz = story ? 56 : 46, now = money(API.effPrice(p));
+          if (p.sale_price) {
+            c.font = `500 ${sz}px ${sans}`; const wNow = c.measureText(now).width; c.font = `400 ${Math.round(sz * .62)}px ${sans}`; const old = money(p.price), wOld = c.measureText(old).width, gap = 26, x0 = (W - (wNow + gap + wOld)) / 2;
+            c.textAlign = 'left'; c.font = `500 ${sz}px ${sans}`; c.fillStyle = '#8E7543'; c.fillText(now, x0, y);
+            c.font = `400 ${Math.round(sz * .62)}px ${sans}`; c.fillStyle = '#999999'; c.fillText(old, x0 + wNow + gap, y); c.fillRect(x0 + wNow + gap, y - sz * .2, wOld, 2); c.textAlign = 'center';
+          } else { c.font = `500 ${sz}px ${sans}`; c.fillStyle = '#111111'; c.fillText(now, W / 2, y); }
+          y += story ? 56 : 46; spaced(avail.toUpperCase(), y, `500 ${story ? 24 : 21}px ${sans}`, left <= 0 ? '#A33A3A' : '#2F6B4F', 4);
+          y += story ? 54 : 40; const bw = story ? 460 : 400, bh = story ? 88 : 76, bx = (W - bw) / 2;
+          c.fillStyle = '#111111'; c.beginPath(); c.roundRect ? c.roundRect(bx, y, bw, bh, 4) : c.rect(bx, y, bw, bh); c.fill();
+          spaced('ORDER NOW', y + bh / 2 + (story ? 10 : 9), `500 ${story ? 30 : 26}px ${sans}`, '#FFFFFF', 6);
+          y += bh + (story ? 66 : 54); spaced(new URL(url).host, y, `400 ${story ? 28 : 24}px ${sans}`, '#555555', 2);
+        };
+        const toBlob = () => new Promise((res, rej) => { try { cv.toBlob((b) => (b ? res(b) : rej(new Error('empty'))), 'image/jpeg', 0.92); } catch (e) { rej(e); } });
+        draw(img);
+        try { return { blob: await toBlob(), photo: !!img }; } catch (e) { draw(null); return { blob: await toBlob(), photo: false }; }   // photo came from a site that blocks copying: make the picture without it
+      };
+      const sharePicture = async (btn, kind) => {
+        const label = btn.textContent; btn.disabled = true; btn.textContent = 'Making picture…'; say('');
+        try {
+          const { blob, photo } = await makePicture(kind);
+          const file = new File([blob], `zham-${p.slug}-${kind}.jpg`, { type: 'image/jpeg' }); const copied = await copy();
+          const extra = (photo ? '' : ' The photo could not be added, so the picture shows the name and price only.');
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            try { await navigator.share({ files: [file], title: p.title, text: head }); say('Choose Instagram in the menu, then Story, Post or Message.' + (copied ? ' The link is copied: paste it into a Link sticker or your bio.' : '') + extra); }
+            catch (e) { if (e && e.name !== 'AbortError') say('Sharing was not possible on this phone. Use Copy link instead.'); }
+          } else {
+            const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+            say('Picture saved' + (copied ? ' and link copied' : '') + '. Open Instagram, pick it for a Story or Post, and paste the link into a Link sticker or your bio.' + extra);
+          }
+        } catch (e) { say('Could not make the picture on this device. Please use Copy link instead.'); }
+        btn.disabled = false; btn.textContent = label;
+      };
+      m.onclick = async (e) => {
+        const b = e.target.closest('[data-sh]'); if (!b || b.disabled) return; const k = b.dataset.sh;
+        if (k === 'wa' || k === 'fb') return say(k === 'wa' ? 'Opening WhatsApp…' : 'Opening Facebook…');       // plain links: the browser opens them
+        if (k === 'copy') return say((await copy()) ? 'Link copied.' : 'Could not copy. Please copy the link from the address bar.');
+        if (k === 'native') { try { await navigator.share({ title: p.title, text: head, url }); } catch (x) { /* closed without sharing */ } return; }
+        if (k === 'msgr') {
+          const ok = await copy();
+          if (mobile) { say('Opening Messenger…' + (ok ? ' The link is copied too.' : '')); location.href = 'fb-messenger://share/?link=' + enc(url); }
+          else say(ok ? 'Link copied. Open Messenger and paste it into a chat.' : 'Open Messenger and send the link of this page.');
+          return;
+        }
+        if (k === 'story' || k === 'post') await sharePicture(b, k);
+      };
+      const close = () => { m.classList.remove('open'); bg.classList.remove('open'); document.removeEventListener('keydown', onKey); if (opener && opener.focus) opener.focus(); };
+      const onKey = (e) => { if (e.key === 'Escape') close(); };
+      m.querySelector('.x').onclick = close; bg.onclick = close; document.addEventListener('keydown', onKey);
+      m.classList.add('open'); bg.classList.add('open'); (m.querySelector('.sh-btn') || m.querySelector('.x')).focus();
+    }
     function openChart() {
       const c = p.size_chart; let m = $('#chart-modal'); if (!m) { m = document.createElement('div'); m.id = 'chart-modal'; m.className = 'modal'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'Size chart'); document.body.appendChild(m); }
       const bg = $('.drawer-bg') || document.body.appendChild(Object.assign(document.createElement('div'), { className: 'drawer-bg' }));
