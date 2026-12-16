@@ -118,7 +118,7 @@
      Only added by script, so with scripts off everything stays visible.
      ------------------------------------------------------------ */
   if (!reduce && 'IntersectionObserver' in window) {
-    const SEL = '.sec-head, .pcard, .tile, .editorial .copy, .editorial .pic, .video-box, [data-reviews] > *, .empty';
+    const SEL = '.sec-head, .pcard, .tile, .tile2, .story-in > *, .strip li, .editorial .copy, .editorial .pic, .video-box, [data-reviews] > *, .empty';
     const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -6% 0px', threshold: 0.04 });
     const scan = () => {
       document.querySelectorAll(SEL).forEach((el) => {
@@ -148,4 +148,114 @@
     });
     addEventListener('pageshow', (e) => { if (e.persisted) document.body.classList.remove('leaving'); });
   }
+})();
+
+
+/* ZHAM luxe — scroll progress line, header glass, pointer light on the hero,
+   magnetic buttons and a slow photo drift. Decoration only: wrapped in try/catch,
+   so if anything here fails the store keeps working exactly as before. */
+(function () {
+  try {
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
+    const hdr = document.querySelector('.site-header');
+    const hero = document.querySelector('.hero');
+    const bar = document.createElement('div');
+    bar.className = 'zl-progress'; bar.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(bar);
+
+    let queued = false;
+    const update = () => {
+      queued = false;
+      const y = window.scrollY || document.documentElement.scrollTop || 0;
+      const max = document.documentElement.scrollHeight - innerHeight;
+      bar.style.transform = 'scaleX(' + (max > 0 ? Math.min(1, y / max) : 0).toFixed(4) + ')';
+      if (hdr) hdr.classList.toggle('is-stuck', y > 24);
+      if (reduce) return;
+      document.querySelectorAll('[data-editorial-img]').forEach((img) => {
+        const box = img.parentElement.getBoundingClientRect();
+        if (box.bottom < -120 || box.top > innerHeight + 120) return;
+        const c = (box.top + box.height / 2 - innerHeight / 2) / innerHeight;       // about -1 .. 1 while on screen
+        img.style.setProperty('--py', (c * -24).toFixed(1) + 'px');
+      });
+    };
+    const kick = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };
+    addEventListener('scroll', kick, { passive: true });
+    addEventListener('resize', kick);
+    update();
+
+    if (fine && !reduce) {
+      // light pool that follows the pointer over the hero
+      if (hero) {
+        let raf = 0, x = 78, y = 12;
+        hero.addEventListener('pointermove', (e) => {
+          if (e.pointerType !== 'mouse') return;
+          const r = hero.getBoundingClientRect();
+          x = ((e.clientX - r.left) / r.width) * 100; y = ((e.clientY - r.top) / r.height) * 100;
+          if (!raf) raf = requestAnimationFrame(() => { raf = 0; hero.style.setProperty('--mx', x.toFixed(1) + '%'); hero.style.setProperty('--my', y.toFixed(1) + '%'); });
+        });
+      }
+      // buttons lean a little towards the cursor
+      document.querySelectorAll('.hero .btn, .editorial .btn, .cf-ctrl .cf-btn').forEach((el) => {
+        el.addEventListener('pointermove', (e) => {
+          const r = el.getBoundingClientRect();
+          el.style.transform = 'translate3d(' + ((e.clientX - (r.left + r.width / 2)) * 0.22).toFixed(1) + 'px,' + ((e.clientY - (r.top + r.height / 2)) * 0.22).toFixed(1) + 'px,0)';
+        });
+        el.addEventListener('pointerleave', () => { el.style.transform = ''; });
+      });
+    }
+  } catch (err) { /* decoration only */ }
+})();
+
+
+/* ZHAM luxe II — thumbnail strip under the hero carousel, and headings that sharpen word by word.
+   Decoration only; wrapped in try/catch so a failure here can never affect the store. */
+(function () {
+  try {
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    /* thumbnails: built from whatever the hero carousel shows, kept in step with it */
+    const stage = document.querySelector('[data-cf-hero]');
+    const track = stage && stage.querySelector('.cf-track');
+    if (track) {
+      const build = () => {
+        const items = [...track.querySelectorAll('.cf-item')];
+        const bar = stage.querySelector('.cf-bar');
+        if (items.length < 2 || !bar || stage.querySelector('.cf-thumbs')) return;
+        const wrap = document.createElement('div');
+        wrap.className = 'cf-thumbs'; wrap.setAttribute('role', 'group'); wrap.setAttribute('aria-label', 'Choose a product');
+        items.forEach((it, i) => {
+          const src = it.querySelector('img'); if (!src) return;
+          const b = document.createElement('button'); b.type = 'button'; b.className = 'cf-th';
+          b.setAttribute('aria-label', 'Show ' + (it.getAttribute('aria-label') || 'product ' + (i + 1)));
+          const im = document.createElement('img'); im.src = src.getAttribute('src'); im.alt = ''; im.loading = 'lazy'; im.draggable = false;
+          b.appendChild(im);
+          b.addEventListener('click', () => { if (it.dataset.a !== '0') it.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); });
+          wrap.appendChild(b);
+        });
+        bar.insertBefore(wrap, bar.querySelector('.cf-ctrl'));
+        const sync = () => items.forEach((it, i) => { if (wrap.children[i]) wrap.children[i].setAttribute('aria-current', String(it.dataset.a === '0')); });
+        new MutationObserver(sync).observe(track, { attributes: true, subtree: true, attributeFilter: ['data-a'] });
+        sync();
+      };
+      new MutationObserver(build).observe(track, { childList: true });
+      build();
+    }
+
+    /* headings: words come into focus one after another as the heading scrolls into view */
+    if (!reduce && 'IntersectionObserver' in window) {
+      const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -12% 0px', threshold: 0.2 });
+      const split = (el) => {
+        if (el.dataset.bwDone) return; el.dataset.bwDone = '1';
+        const text = el.textContent.trim(); if (!text) return;
+        el.setAttribute('aria-label', text); el.textContent = '';
+        text.split(/\s+/).forEach((w, i, all) => {
+          const s = document.createElement('span'); s.setAttribute('aria-hidden', 'true'); s.textContent = w; s.style.setProperty('--i', i);
+          el.appendChild(s); if (i < all.length - 1) el.appendChild(document.createTextNode(' '));
+        });
+        el.classList.add('bw'); io.observe(el);
+      };
+      document.querySelectorAll('[data-bw], .story-in h2, .editorial .copy h2').forEach(split);
+    }
+  } catch (err) { /* decoration only */ }
 })();

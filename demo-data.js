@@ -19,7 +19,7 @@ window.ZHAM_DEMO_PRODUCTS = [
 },
 "size_chart": null,
 "images": [
-c91e533dc0b04e8cb547043283cc9af2.jpg],
+"c91e533dc0b04e8cb547043283cc9af2.jpg"],
 "videos": [],
 "is_featured": true,
 "is_new": false,
