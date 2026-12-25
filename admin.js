@@ -2,6 +2,7 @@
 (function () {
   const { $, $$, esc, money } = Z; const API = window.ZAPI; const A = API.admin;
   const P = window.ZPAGES = window.ZPAGES || {};
+  const RELEASE = '20261219a'; (Z.ver = Z.ver || {}).admin = RELEASE;      // the files check below compares every uploaded file with the release it last changed in
   const SECTIONS = [['dashboard', 'Dashboard'], ['orders', 'ZHAM Order Management'], ['payments', 'Payment Verification'], ['products', 'Products'], ['inventory', 'Inventory'],
     ['categories', 'Categories'], ['coupons', 'Coupons'], ['returns', 'Returns & exchanges'], ['reviews', 'Reviews'], ['customers', 'Customers'], ['content', 'Homepage & pages'], ['settings', 'Store settings'], ['seo', 'SEO & sitemap']];
   const badge = (s) => `<span class="badge ${['delivered', 'payment_confirmed', 'approved'].includes(s) ? 'ok' : ['cancelled', 'rejected', 'refunded'].includes(s) ? 'bad' : 'warn'}">${esc(API.STATUS[s] || API.PAY_STATUS[s] || s)}</span>`;
@@ -54,7 +55,8 @@
     const cur = S._range || 'month';
     view().innerHTML = `<div class="sec-head"><div><h1 style="font-size:2rem;margin:0">Dashboard</h1><p>Revenue counts only payments you have verified.</p></div>
       <form data-range style="display:flex;gap:8px;flex-wrap:wrap;align-items:end"><div class="chips">${Object.keys(ranges).map(k => `<button type="button" class="chip" data-r="${k}" aria-pressed="${k === cur}">${{ today: 'Today', week: '7 days', month: '30 days', year: '12 months' }[k]}</button>`).join('')}</div>
-      <input type="date" name="from" aria-label="From date" style="width:auto;min-height:36px"><input type="date" name="to" aria-label="To date" style="width:auto;min-height:36px"><button class="btn sm">Apply</button></form></div><div data-stats><p class="loading">Calculating…</p></div>`;
+      <input type="date" name="from" aria-label="From date" style="width:auto;min-height:36px"><input type="date" name="to" aria-label="To date" style="width:auto;min-height:36px"><button class="btn sm">Apply</button></form></div><div data-stats><p class="loading">Calculating…</p></div>
+      <details class="pay-card files-check" data-files><summary><b>Site files check</b> <span class="small muted">Tap to see if every uploaded file is the newest</span></summary><div data-files-body style="margin-top:12px"><p class="loading">Checking…</p></div></details>`;
     const load = async (from, to) => {
       const s = await A.stats(from, to);
       const tile = (label, val, note) => `<div class="stat"><div class="small muted">${label}</div><div class="v">${val}</div>${note ? `<div class="small muted">${note}</div>` : ''}</div>`;
@@ -82,6 +84,21 @@
     view().querySelector('[data-range]').onclick = (e) => { const b = e.target.closest('[data-r]'); if (b) run(b.dataset.r); };
     view().querySelector('[data-range]').onsubmit = (e) => { e.preventDefault(); const f = e.target; if (!f.from.value || !f.to.value) return Z.toast('Choose both dates'); $$('[data-r]').forEach(b => b.setAttribute('aria-pressed', false)); load(new Date(f.from.value + 'T00:00:00'), new Date(+new Date(f.to.value + 'T00:00:00') + 864e5)); };
     run(cur);
+    const fc = view().querySelector('[data-files]');
+    fc.addEventListener('toggle', async () => {                          // reads each live file and compares its release mark with this admin file
+      if (!fc.open || fc._done) return; fc._done = true;
+      const body = fc.querySelector('[data-files-body]');
+      const get = async (path) => { try { const u = Z.url(path); const r = await fetch(u + (u.includes('?') ? '&' : '?') + 'chk=' + Date.now(), { cache: 'no-store' }); return r.ok ? await r.text() : ''; } catch (e) { return ''; } };
+      // [file, where it lives, where its release mark is, the release it last changed in]. A release only changes some files, so each one has its own mark.
+      const FILES = [['index.html', '', /name="zham-build" content="([0-9a-z]+)"/, '20261218a'], ['app.js', 'assets/js/app.js', /\.app = '([0-9a-z]+)'/, '20261219a'], ['pages.js', 'assets/js/pages.js', /\.pages = '([0-9a-z]+)'/, '20261218a'], ['hero.js', 'assets/js/hero.js', /\.hero = '([0-9a-z]+)'/, '20261218a'],
+        ['motion.js', 'assets/js/motion.js', /\.motion = '([0-9a-z]+)'/, '20261218a'], ['admin.js', 'assets/js/admin.js', /RELEASE = '([0-9a-z]+)'/, '20261219a'], ['zham.css', 'assets/css/zham.css', /--zham-build:\s*'?([0-9a-z]+)/, '20261218a'],
+        ['hama.js', 'assets/js/hama.js', /\.hama = '([0-9a-z]+)'/, '20261219a'], ['hama.css', 'assets/css/hama.css', /--hama-build:\s*'?([0-9a-z]+)/, '20261219a']];
+      const rows = await Promise.all(FILES.map(async ([name, path, re, want]) => { const t = await get(path); const m = t.match(re); const got = m ? m[1] : ''; return { name, read: !!t, got, ok: got === want }; }));
+      const old = rows.filter(r => !r.ok);
+      body.innerHTML = `<p style="margin:0 0 10px">${old.length ? `<span class="badge bad">${old.length} file${old.length > 1 ? 's' : ''} to upload again</span>` : '<span class="badge ok">All files are the newest</span>'}</p>
+        <ul>${rows.map(r => `<li style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line)"><span>${esc(r.name)}</span><span class="small ${r.ok ? '' : 'muted'}">${r.ok ? '<span class="badge ok">Newest</span>' : r.read ? '<span class="badge bad">Old version: upload it again</span>' : '<span class="badge warn">Could not read it</span>'}</span></li>`).join('')}</ul>
+        <p class="small muted" style="margin:10px 0 0">After you upload a file, GitHub can take up to 10 minutes to show it. Check again after that.</p>`;
+    });
   };
   const list = (rows, fn) => rows && rows.length ? `<ul class="alist">${rows.map(r => `<li>${fn(r)}</li>`).join('')}</ul>` : '<p class="muted small">Nothing yet.</p>';
   function chart(series) {
@@ -405,7 +422,8 @@
 
   /* ---------- HOMEPAGE & PAGES ---------- */
   S.content = async () => {
-    const s = await API.settings(); const h = s.home; const pg = s.pages || {};
+    const s = await API.settings(); const h = s.home; let H = { ...s.home }; const pg = s.pages || {};
+    const hm = H.hama && typeof H.hama === 'object' ? H.hama : {};
     const PAGES = [['about', 'About ZHAM'], ['shipping', 'Shipping policy'], ['returns', 'Return & exchange policy'], ['privacy', 'Privacy policy'], ['terms', 'Terms & conditions']];
     view().innerHTML = `<h1 style="font-size:2rem">Homepage & pages</h1>
       <form class="pay-card" data-home><h2 style="font-size:1.2rem">Homepage</h2>
@@ -421,10 +439,94 @@
         <div class="field"><label for="fv">Film video link (optional, if it is not in the site folder)</label><input id="fv" name="film_video" value="${esc(h.film_video)}" placeholder="https://…mp4"><input type="file" accept="video/mp4,video/webm" data-up="film_video" style="margin-top:6px"></div>
         <div class="field"><label for="hi">Instagram handle</label><input id="hi" name="instagram_handle" value="${esc(h.instagram_handle)}" placeholder="zham.pk"></div>
         <button class="btn">Save homepage</button><p class="form-msg"></p><p class="small muted">The hero picture and product sections use your products marked Featured, New arrival, Best seller and Sale.</p></form>
+      <form class="pay-card" data-slides novalidate><h2 style="font-size:1.2rem">Homepage slider</h2>
+        <p class="small muted">The slider already shows the ZHAM watch and your best products by itself. Add your own pictures or videos here (up to 4). They appear after the first slide. Pictures are shrunk before they upload. Videos play silently on a loop and pause when the visitor scrolls away. Use a short MP4 (H.264, under 15 seconds, under 20 MB) so it plays on every phone.</p>
+        <div data-slide-list></div>
+        <p style="display:flex;gap:10px;flex-wrap:wrap;margin:0"><button type="button" class="btn ghost sm" data-slide-add>Add a slide</button><button class="btn sm">Save slider</button></p><p class="form-msg"></p></form>
+      <form class="pay-card" data-hama novalidate><h2 style="font-size:1.2rem">HAMA shopping assistant</h2>
+        <p class="small muted">HAMA is the chat helper at the bottom of every shop page. It answers from your real products, prices, stock, payment, delivery and return settings, plus the questions you add below. It follows fixed rules (it is not a language model), runs inside the visitor’s browser and costs nothing. When it cannot help, it sends the customer to your WhatsApp. Chats stay in the customer’s own browser; you cannot read them here.</p>
+        <div class="field"><label class="check"><input type="checkbox" name="enabled" ${hm.enabled === false ? '' : 'checked'}> Show HAMA on the shop</label></div>
+        <div class="field"><label for="hg">Welcome message (English)</label><textarea id="hg" name="greeting" maxlength="240" style="min-height:90px" placeholder="Leave empty to use the standard welcome">${esc(hm.greeting || '')}</textarea><span class="small muted">Urdu, Roman Urdu and Hindi visitors always get the standard welcome in their own language.</span></div>
+        <div class="field"><label for="hu">Short line under the name (English)</label><input id="hu" name="subtitle" maxlength="80" value="${esc(hm.subtitle || '')}" placeholder="Your Personal AI Shopping Assistant."></div>
+        <h3 style="font-size:1.05rem;margin:18px 0 4px">Your own questions and answers</h3>
+        <p class="small muted">Add up to 12. When a customer asks something close to one of these questions, HAMA gives your answer first. Only write answers that are true today.</p>
+        <div data-faq-list></div>
+        <p style="display:flex;gap:10px;flex-wrap:wrap;margin:0"><button type="button" class="btn ghost sm" data-faq-add>Add a question</button><button class="btn sm">Save HAMA settings</button></p><p class="form-msg"></p></form>
       <form class="pay-card" data-pages><h2 style="font-size:1.2rem">Page text</h2><p class="small muted">Leave a box empty to keep the default text. Use “## ” at the start of a line for a heading and “- ” for bullet points.</p>
         ${PAGES.map(([k, l]) => `<div class="field"><label for="pg-${k}">${l}</label><textarea id="pg-${k}" name="${k}" style="min-height:140px">${esc(pg[k] || '')}</textarea></div>`).join('')}<button class="btn">Save pages</button><p class="form-msg"></p></form>`;
     view().addEventListener('change', async (e) => { const t = e.target; if (!t.dataset.up || !t.files[0]) return; try { Z.toast('Uploading…'); const url = await A.uploadMedia(await shrink(t.files[0], 2000)); view().querySelector(`[name="${t.dataset.up}"]`).value = url; Z.toast('Uploaded — press Save homepage'); } catch (err) { Z.toast(Z.errMsg(err)); } });
-    $('[data-home]').onsubmit = async (e) => { e.preventDefault(); const f = e.target; try { await A.saveSetting('home', { ...h, hero_title: f.hero_title.value, hero_subtitle: f.hero_subtitle.value, promo_video: f.promo_video.value.trim(), promo_poster: f.promo_poster.value.trim(), instagram_handle: f.instagram_handle.value.trim().replace(/^@/, ''), intro: f.intro.checked, scene3d: f.scene3d.checked, film: f.film.checked, film_t1: f.film_t1.value.trim(), film_s1: f.film_s1.value.trim(), film_t2: f.film_t2.value.trim(), film_s2: f.film_s2.value.trim(), film_video: f.film_video.value.trim() }); say(f.querySelector('.form-msg'), 'Saved', true); } catch (err) { say(f.querySelector('.form-msg'), Z.errMsg(err)); } };
+    $('[data-home]').onsubmit = async (e) => { e.preventDefault(); const f = e.target; try { const next = { ...H, hero_title: f.hero_title.value, hero_subtitle: f.hero_subtitle.value, promo_video: f.promo_video.value.trim(), promo_poster: f.promo_poster.value.trim(), instagram_handle: f.instagram_handle.value.trim().replace(/^@/, ''), intro: f.intro.checked, scene3d: f.scene3d.checked, film: f.film.checked, film_t1: f.film_t1.value.trim(), film_s1: f.film_s1.value.trim(), film_t2: f.film_t2.value.trim(), film_s2: f.film_s2.value.trim(), film_video: f.film_video.value.trim() }; await A.saveSetting('home', next); H = next; say(f.querySelector('.form-msg'), 'Saved', true); } catch (err) { say(f.querySelector('.form-msg'), Z.errMsg(err)); } };
+    /* ----- homepage slider editor ----- */
+    const LINKS = [['watches/', 'Watches'], ['clothing/', 'Clothing'], ['men/', "Men's collection"], ['women/', "Women's collection"], ['shop/?filter=new', 'New arrivals'], ['shop/?filter=sale', 'Offers'], ['shop/', 'Shop all'], ['', 'No button'], ['*', 'Another link…']];
+    const FOCUS = [['50% 15%', 'Top'], ['50% 50%', 'Middle'], ['50% 85%', 'Bottom']];
+    const slides = (Array.isArray(H.slides) ? H.slides : []).slice(0, 4).map((c) => ({ kind: c.kind === 'video' ? 'video' : 'image', src: c.src || '', poster: c.poster || '', title: c.title || '', text: c.text || '', cta: c.cta || '', href: c.href || '', tone: c.tone === 'dark' ? 'dark' : 'light', focus: c.focus || '50% 50%' }));
+    const sf = $('[data-slides]'), sl = sf.querySelector('[data-slide-list]'), smsg = sf.querySelector('.form-msg');
+    const card = (c, i) => {
+      const known = LINKS.some(([v]) => v !== '*' && v === c.href), sel = c._custom ? '*' : (known ? c.href : (c.href ? '*' : ''));
+      const prev = !c.src ? '<span class="small muted">No file yet. Choose one below.</span>' : c.kind === 'video'
+        ? `<video src="${esc(Z.img(c.src))}#t=0.1" muted playsinline preload="metadata" ${c.poster ? `poster="${esc(Z.img(c.poster))}"` : ''}></video>` : `<img src="${esc(Z.img(c.src))}" alt="">`;
+      return `<fieldset class="slide-card" data-i="${i}"><legend>Slide ${i + 1}</legend><div class="slide-prev">${prev}</div>
+        <div class="grid-2"><div class="field"><label for="sk${i}">Picture or video</label><select id="sk${i}" data-f="kind"><option value="image" ${c.kind === 'image' ? 'selected' : ''}>Picture</option><option value="video" ${c.kind === 'video' ? 'selected' : ''}>Video (MP4)</option></select></div>
+          <div class="field"><label for="st${i}">Text colour</label><select id="st${i}" data-f="tone"><option value="light" ${c.tone === 'light' ? 'selected' : ''}>White (for dark pictures)</option><option value="dark" ${c.tone === 'dark' ? 'selected' : ''}>Black (for light pictures)</option></select></div></div>
+        <div class="field"><label for="ss${i}">File link</label><input id="ss${i}" data-f="src" value="${esc(c.src)}" placeholder="https://… or upload below"><input type="file" accept="${c.kind === 'video' ? 'video/mp4,video/webm' : 'image/*'}" data-upf="src" aria-label="Upload file for slide ${i + 1}" style="margin-top:6px"></div>
+        ${c.kind === 'video' ? `<div class="field"><label for="sp${i}">Video cover picture (optional)</label><input id="sp${i}" data-f="poster" value="${esc(c.poster)}" placeholder="https://…jpg"><input type="file" accept="image/*" data-upf="poster" aria-label="Upload cover picture for slide ${i + 1}" style="margin-top:6px"></div>` : ''}
+        <div class="field"><label for="sh${i}">Headline (optional)</label><input id="sh${i}" data-f="title" value="${esc(c.title)}" maxlength="70"></div>
+        <div class="field"><label for="sx${i}">Short text (optional)</label><input id="sx${i}" data-f="text" value="${esc(c.text)}" maxlength="140"></div>
+        <div class="grid-2"><div class="field"><label for="sc${i}">Button text</label><input id="sc${i}" data-f="cta" value="${esc(c.cta)}" maxlength="24" placeholder="Shop now"></div>
+          <div class="field"><label for="sl${i}">Button goes to</label><select id="sl${i}" data-f="hrefsel">${LINKS.map(([v, l]) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${l}</option>`).join('')}</select>
+            <input data-f="href" value="${esc(c.href)}" placeholder="https://…" aria-label="Link for slide ${i + 1}" ${sel === '*' ? '' : 'hidden'} style="margin-top:6px"></div></div>
+        <div class="field"><label for="sf${i}">Part of the picture to keep on a phone</label><select id="sf${i}" data-f="focus">${FOCUS.map(([v, l]) => `<option value="${v}" ${c.focus === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="slide-tools"><button type="button" class="btn ghost sm" data-mv="-1" ${i === 0 ? 'disabled' : ''}>Move up</button><button type="button" class="btn ghost sm" data-mv="1" ${i === slides.length - 1 ? 'disabled' : ''}>Move down</button><button type="button" class="btn ghost sm" data-rm>Remove</button></div></fieldset>`;
+    };
+    const paint = () => { sl.innerHTML = slides.length ? slides.map(card).join('') : '<p class="small muted">No slides of your own yet. The slider is showing the ZHAM watch and your products.</p>'; sf.querySelector('[data-slide-add]').hidden = slides.length >= 4; };
+    paint();
+    const idx = (el) => +el.closest('.slide-card').dataset.i;
+    sf.addEventListener('input', (e) => { const f = e.target.dataset.f; if (!f || f === 'hrefsel') return; slides[idx(e.target)][f] = e.target.value; });
+    sf.addEventListener('change', async (e) => {
+      const t = e.target;
+      if (t.dataset.f === 'kind') { slides[idx(t)].kind = t.value; paint(); return; }
+      if (t.dataset.f === 'hrefsel') { const c = slides[idx(t)]; c._custom = t.value === '*'; if (!c._custom) c.href = t.value; else if (LINKS.some(([v]) => v && v !== '*' && v === c.href)) c.href = ''; if (!c.cta && c.href) c.cta = 'Shop now'; paint(); if (t.value === '*') sl.querySelector(`.slide-card[data-i="${slides.indexOf(c)}"] [data-f="href"]`).focus(); return; }
+      if (t.dataset.f) { slides[idx(t)][t.dataset.f] = t.value; return; }
+      if (t.dataset.upf && t.files[0]) { const c = slides[idx(t)], field = t.dataset.upf; try { Z.toast('Uploading…'); c[field] = await A.uploadMedia(await shrink(t.files[0], 2000)); paint(); Z.toast('Uploaded. Press Save slider.'); } catch (err) { say(smsg, Z.errMsg(err)); } }
+    });
+    sf.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.hasAttribute('data-slide-add')) { if (slides.length < 4) { slides.push({ kind: 'image', src: '', poster: '', title: '', text: '', cta: '', href: '', tone: 'light', focus: '50% 50%' }); paint(); sl.lastElementChild.querySelector('[data-f="src"]').focus(); } return; }
+      if (b.hasAttribute('data-rm')) { slides.splice(idx(b), 1); paint(); return; }
+      if (b.dataset.mv) { const i = idx(b), j = i + +b.dataset.mv; if (j >= 0 && j < slides.length) { [slides[i], slides[j]] = [slides[j], slides[i]]; paint(); } }
+    });
+    sf.onsubmit = async (e) => {
+      e.preventDefault();
+      for (const [i, c] of slides.entries()) {
+        if (!c.src.trim()) return say(smsg, `Slide ${i + 1} has no picture or video yet.`);
+        if (c.href && !/^(https?:\/\/|[a-z0-9][a-z0-9\-\/?=&.]*$)/i.test(c.href.trim())) return say(smsg, `Slide ${i + 1}: the button link must start with https:// or be a page like watches/.`);
+        if (/^javascript:/i.test(c.src.trim())) return say(smsg, `Slide ${i + 1}: that file link is not allowed.`);
+      }
+      const clean = slides.map((c) => ({ kind: c.kind, src: c.src.trim(), poster: c.kind === 'video' ? c.poster.trim() : '', title: c.title.trim(), text: c.text.trim(), cta: c.cta.trim(), href: c.href.trim(), tone: c.tone, focus: c.focus }));
+      try { const next = { ...H, slides: clean }; await A.saveSetting('home', next); H = next; say(smsg, clean.length ? 'Saved. Open the homepage to see your slides.' : 'Saved. The slider now shows only the ZHAM watch and your products.', true); } catch (err) { say(smsg, Z.errMsg(err)); }
+    };
+    /* ----- HAMA assistant settings ----- */
+    const hf = $('[data-hama]'), hl = hf.querySelector('[data-faq-list]'), hmsg = hf.querySelector('.form-msg');
+    const faq = (Array.isArray(hm.faq) ? hm.faq : []).filter((x) => x && typeof x === 'object').slice(0, 12).map((x) => ({ q: String(x.q || ''), a: String(x.a || '') }));
+    const faqCard = (c, i) => `<fieldset class="slide-card" data-i="${i}"><legend>Question ${i + 1}</legend>
+      <div class="field"><label for="hq${i}">The customer asks</label><input id="hq${i}" data-f="q" value="${esc(c.q)}" maxlength="120" placeholder="Do you offer gift wrapping?"></div>
+      <div class="field"><label for="ha${i}">HAMA answers</label><textarea id="ha${i}" data-f="a" maxlength="500" style="min-height:90px">${esc(c.a)}</textarea></div>
+      <div class="slide-tools"><button type="button" class="btn ghost sm" data-rm>Remove</button></div></fieldset>`;
+    const paintFaq = () => { hl.innerHTML = faq.length ? faq.map(faqCard).join('') : '<p class="small muted">No questions of your own yet. HAMA already answers about payment, delivery and returns from your store settings.</p>'; hf.querySelector('[data-faq-add]').hidden = faq.length >= 12; };
+    paintFaq();
+    const fi = (el) => +el.closest('.slide-card').dataset.i;
+    hf.addEventListener('input', (e) => { const f = e.target.dataset.f; if (f && (f === 'q' || f === 'a')) faq[fi(e.target)][f] = e.target.value; });
+    hf.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.hasAttribute('data-faq-add')) { if (faq.length < 12) { faq.push({ q: '', a: '' }); paintFaq(); hl.lastElementChild.querySelector('[data-f="q"]').focus(); } return; }
+      if (b.hasAttribute('data-rm')) { faq.splice(fi(b), 1); paintFaq(); }
+    });
+    hf.onsubmit = async (e) => {
+      e.preventDefault();
+      const clean = [];
+      for (const [i, c] of faq.entries()) { const q = c.q.trim(), a = c.a.trim(); if (!q && !a) continue; if (!q || !a) return say(hmsg, `Question ${i + 1} needs both the question and the answer.`); clean.push({ q: q.slice(0, 120), a: a.slice(0, 500) }); }
+      try { const next = { ...H, hama: { enabled: hf.enabled.checked, greeting: hf.greeting.value.trim().slice(0, 240), subtitle: hf.subtitle.value.trim().slice(0, 80), faq: clean } }; await A.saveSetting('home', next); H = next; say(hmsg, 'Saved. Visitors see it the next time they open the shop.', true); } catch (err) { say(hmsg, Z.errMsg(err)); }
+    };
     $('[data-pages]').onsubmit = async (e) => { e.preventDefault(); const f = e.target; const v = {}; PAGES.forEach(([k]) => v[k] = f[k].value); try { await A.saveSetting('pages', v); say(f.querySelector('.form-msg'), 'Saved', true); } catch (err) { say(f.querySelector('.form-msg'), Z.errMsg(err)); } };
   };
 

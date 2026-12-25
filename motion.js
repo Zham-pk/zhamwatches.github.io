@@ -3,6 +3,7 @@
    if this file fails, the store still works. Respects "reduce motion". */
 (function () {
   const Z = window.Z; if (!Z) return;
+  (Z.ver = Z.ver || {}).motion = '20261218a';
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const finePointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
   const pad = (n) => String(n).padStart(2, '0');
@@ -181,7 +182,7 @@
     });
   };
   Z.splitText.reset = (el) => { if (!el) return; el.classList.remove('st', 'st-in'); el.removeAttribute('aria-label'); el.style.removeProperty('--st-step'); delete el.dataset.split; };
-  const heroTitle = document.querySelector('.hero h1[data-hero-title]'); if (heroTitle) Z.splitText(heroTitle);
+  const heroTitle = document.querySelector('h1[data-hero-title]'); if (heroTitle) Z.splitText(heroTitle);
 
   /* ------------------------------------------------------------
      Add to cart: the picture flies into the bag, the bag bounces,

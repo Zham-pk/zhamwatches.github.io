@@ -1,6 +1,7 @@
 /* ZHAM storefront pages */
 (function () {
   const { $, $$, esc, money } = Z; const API = window.ZAPI;
+  (Z.ver = Z.ver || {}).pages = '20261218a';
   const P = window.ZPAGES = window.ZPAGES || {};
   const grid = (el, list, empty) => { if (!el) return; el.innerHTML = list.length ? list.map(Z.card).join('') : `<p class="muted">${empty || 'No products yet.'}</p>`; };
   const setMeta = (title, desc, canonicalPath) => {
@@ -20,14 +21,16 @@
       ht.textContent = h.hero_title; if (Z.splitText) Z.splitText(ht);
     }
     if (h.hero_subtitle) $('[data-hero-sub]').textContent = h.hero_subtitle;
-    // hero coverflow: featured products first, watches and clothing alternating
+    // hero slider: your own slides (Admin → Homepage) + products the site picks by itself
+    try { if (Z.hero) Z.hero.build($('[data-hs]'), { products: all, slides: h.slides || [] }); } catch (e) { console.warn('hero slider', e); }
+    // featured coverflow: featured products first, watches and clothing alternating
     const stage = $('[data-cf-hero]');
     if (stage) {
       const withPic = all.filter(p => p.images && p.images.length);
       const ordered = [...withPic.filter(p => p.is_featured), ...withPic.filter(p => !p.is_featured)];
       const w = ordered.filter(p => p.type === 'watches'), c = ordered.filter(p => p.type !== 'watches'), picks = [];
       for (let i = 0; picks.length < 8 && (i < w.length || i < c.length); i++) { if (w[i]) picks.push(w[i]); if (c[i] && picks.length < 8) picks.push(c[i]); }
-      if (!picks.length || !Z.coverflow) stage.hidden = true;
+      if (!picks.length || !Z.coverflow) { stage.hidden = true; const sec = $('[data-cf-sec]'); if (sec) sec.hidden = true; }
       else {
         stage.querySelector('.cf-track').innerHTML = picks.map((p, i) => `<a class="cf-item" href="${Z.productUrl(p)}" aria-label="${esc(p.title)}"><img src="${Z.img(p.images[0])}" alt="${esc(p.title)}" draggable="false" width="600" height="750" ${i ? '' : 'fetchpriority="high"'}></a>`).join('');
         const info = $('[data-cf-info]'), nm = $('[data-cf-name]'), sb = $('[data-cf-sub]'), lk = $('[data-cf-link]');
@@ -55,8 +58,44 @@
         e.preventDefault(); show(keys[n], true);
       });
     }
+    if (Z.smart) Z.smart.prime(all);
+    // "Find your piece": three taps, then pieces that fit and are in stock (rules and ranking, not AI)
+    const fd = $('[data-finder]');
+    if (fd && Z.smart && Z.smart.pick) {
+      const stock = all.filter(p => Z.stockOf(p) > 0 && p.images && p.images.length);
+      if (stock.length >= 3) {
+        const bands = Z.smart.bands(stock), body = $('[data-finder-body]', fd), sel = { gender: '', type: '', band: -1 };
+        const rows = [['gender', 'Who is it for?', [['men', 'Men'], ['women', 'Women']]], ['type', 'What are you looking for?', [['watches', 'Watches'], ['clothing', 'Clothing']]]];
+        if (bands.length) rows.push(['band', 'Your budget', bands.map((b, i) => [String(i), b.label])]);
+        body.innerHTML = rows.map(([k, label, opts], i) => `<div class="fd-q" role="group" aria-labelledby="fd-l${i}"><span class="fd-l" id="fd-l${i}">${label}</span><div class="fd-opts">${opts.map(([v, l]) => `<button type="button" class="fd-o" data-k="${k}" data-v="${v}" aria-pressed="false">${esc(l)}</button>`).join('')}</div></div>`).join('') + '<div class="fd-res" data-finder-res aria-live="polite"></div>';
+        const res = $('[data-finder-res]', body);
+        const show = () => {
+          if (!(sel.gender || sel.type || sel.band >= 0)) { res.innerHTML = '<p class="muted fd-hint">Tap an option in any row. Tap it again to clear it.</p>'; return; }
+          const b = sel.band >= 0 ? bands[sel.band] : null, f = { gender: sel.gender, type: sel.type, min: b ? b.min : null, max: b ? b.max : null };
+          let list = Z.smart.pick(stock, f), near = false;
+          if (!list.length && b) {                                       // nothing at that price: show the nearest prices for the same kind of piece
+            const bound = b.max != null ? b.max : b.min;
+            list = Z.smart.pick(stock, { gender: f.gender, type: f.type }).sort((x, y) => Math.abs(API.effPrice(x) - bound) - Math.abs(API.effPrice(y) - bound)); near = list.length > 0;
+          }
+          const qs = [f.type && 'type=' + f.type, f.gender && 'gender=' + f.gender, !near && f.min != null && 'min=' + f.min, !near && f.max != null && 'max=' + f.max].filter(Boolean).join('&');
+          res.innerHTML = list.length
+            ? `${near ? '<p class="muted fd-hint" style="margin-bottom:18px">Nothing at that price for this mix. These are the closest.</p>' : ''}<div class="products">${list.slice(0, 4).map(Z.card).join('')}</div><p class="fd-more"><a class="link" href="${Z.url('shop/' + (qs ? '?' + qs : ''))}">See all ${list.length} ${near ? '' : 'matching '}piece${list.length === 1 ? '' : 's'}</a></p>`
+            : `<p class="muted fd-hint">Nothing in stock for that mix right now. Try another choice, or <a class="in-link" href="${Z.url('shop/')}">browse everything</a>.</p>`;
+        };
+        body.addEventListener('click', (e) => {
+          const o = e.target.closest('.fd-o'); if (!o) return; const k = o.dataset.k, v = o.dataset.v;
+          if (k === 'band') sel.band = sel.band === +v ? -1 : +v; else sel[k] = sel[k] === v ? '' : v;
+          $$('.fd-o', body).filter(x => x.dataset.k === k).forEach(x => x.setAttribute('aria-pressed', String(k === 'band' ? sel.band === +x.dataset.v : sel[k] === x.dataset.v)));
+          show();
+        });
+        show(); fd.hidden = false;
+      }
+    }
+    // recently viewed (only when the visitor has already looked at something)
+    const rs = $('[data-section="recent"]');
+    if (rs) { const rec = Z.recent.ids().map(id => all.find(x => x.id === id)).filter(Boolean).slice(0, 4); if (rec.length) { rs.hidden = false; grid($('[data-grid="recent"]', rs), rec); } }
     // tile images from catalogue
-    const tileImg = (sel, f) => { const p = all.find(f); const el = $(sel); if (p && el) { el.src = Z.img(p.images[0]); el.alt = p.title; } };
+    const tileImg =(sel, f) => { const p = all.find(f); const el = $(sel); if (p && el) { el.src = Z.img(p.images[0]); el.alt = p.title; } };
     tileImg('[data-tile="watches"]', p => p.type === 'watches' && p.is_bestseller); tileImg('[data-tile="clothing"]', p => p.type === 'clothing' && p.is_featured);
     tileImg('[data-tile="men"]', p => p.gender === 'men' && p.type === 'clothing'); tileImg('[data-tile="women"]', p => p.gender === 'women' && p.type === 'clothing');
     tileImg('[data-tile="men-w"]', p => p.gender === 'men' && p.type === 'watches'); tileImg('[data-tile="women-w"]', p => p.gender === 'women' && p.type === 'watches');
@@ -83,7 +122,9 @@
   P.shop = async () => {
     const all = await API.products(); const cats = await API.categories();
     const preset = { type: document.body.dataset.type || '', gender: document.body.dataset.gender || '' };
-    const st = { q: Z.qs('q') || '', type: Z.qs('type') || preset.type, gender: Z.qs('gender') || preset.gender, cat: Z.qs('cat') || '', flag: Z.qs('filter') || '', sizes: [], colors: [], min: '', max: '', sort: Z.qs('sort') || 'featured', inStock: false };
+    const num = (k) => { const v = Z.qs(k); return v && /^\d{1,9}$/.test(v) ? v : ''; };            // ?min=4500&max=9000 comes from the "Find your piece" box
+    const st = { q: Z.qs('q') || '', type: Z.qs('type') || preset.type, gender: Z.qs('gender') || preset.gender, cat: Z.qs('cat') || '', flag: Z.qs('filter') || '', sizes: [], colors: [], min: num('min'), max: num('max'), sort: Z.qs('sort') || 'featured', inStock: false };
+    if (Z.smart) Z.smart.prime(all);
     const F = $('.filters');
     const sizes = [...new Set(all.flatMap(p => p.variants.map(v => v.size)).filter(Boolean))];
     const colors = [...new Set(all.flatMap(p => p.variants.map(v => v.color)).filter(Boolean))].sort();
@@ -103,15 +144,22 @@
     };
     const apply = () => {
       let r = all.filter(p => (!st.type || p.type === st.type) && (!st.gender || p.gender === st.gender || p.gender === 'unisex') && (!st.cat || p.category === st.cat));
-      if (st.q) { const q = st.q.toLowerCase(); r = r.filter(p => (p.title + ' ' + p.description + ' ' + p.sku + ' ' + (p.category_name || '') + ' ' + p.variants.map(v => v.color).join(' ')).toLowerCase().includes(q)); }
+      let smart = null;                                                  // smart search: spelling help, Roman Urdu / Hindi / Urdu words, budgets like "under 5000"
+      if (st.q.trim()) {
+        if (Z.smart) { smart = Z.smart.search(r, st.q, all); r = smart.list; }
+        else { const q = st.q.toLowerCase(); r = r.filter(p => (p.title + ' ' + p.description + ' ' + p.sku + ' ' + (p.category_name || '') + ' ' + p.variants.map(v => v.color).join(' ')).toLowerCase().includes(q)); }
+      }
       if (st.flag === 'new') r = r.filter(p => p.is_new); if (st.flag === 'bestseller') r = r.filter(p => p.is_bestseller); if (st.flag === 'featured') r = r.filter(p => p.is_featured); if (st.flag === 'sale') r = r.filter(p => p.sale_price);
       if (st.min) r = r.filter(p => API.effPrice(p) >= +st.min); if (st.max) r = r.filter(p => API.effPrice(p) <= +st.max);
       if (st.sizes.length) r = r.filter(p => p.variants.some(v => st.sizes.includes(v.size) && v.stock > 0));
       if (st.colors.length) r = r.filter(p => p.variants.some(v => st.colors.includes(v.color)));
       if (st.inStock) r = r.filter(p => Z.stockOf(p) > 0);
       const by = { 'price-asc': (a, b) => API.effPrice(a) - API.effPrice(b), 'price-desc': (a, b) => API.effPrice(b) - API.effPrice(a), newest: (a, b) => String(b.created_at).localeCompare(String(a.created_at)), featured: (a, b) => (b.is_featured - a.is_featured) || (b.is_bestseller - a.is_bestseller) };
-      r.sort(by[st.sort] || by.featured);
+      if (!(smart && st.sort === 'featured')) r.sort(by[st.sort] || by.featured);       // with a search word, best match stays first
       $('[data-count-label]').textContent = `${r.length} product${r.length === 1 ? '' : 's'}`;
+      let sn = $('[data-smart-note]');
+      if (!sn) { const tb = $('.toolbar'); if (tb) { sn = document.createElement('div'); sn.className = 'smart-note'; sn.setAttribute('data-smart-note', ''); sn.setAttribute('aria-live', 'polite'); tb.after(sn); } }
+      if (sn) { sn.innerHTML = smart ? Z.smart.noteHtml(smart) : ''; sn.hidden = !sn.innerHTML; }
       const g = $('[data-grid="shop"]');
       g.innerHTML = r.length ? r.map(Z.card).join('') : `<div class="empty" style="grid-column:1/-1"><h3>No products match these filters</h3><p class="muted" style="margin:0 auto 16px">Try removing a filter or searching for something else.</p><button class="btn ghost" data-reset>Clear all filters</button></div>`;
       // compare toggles
@@ -345,7 +393,7 @@
     const f = $('[data-rform]'); if (f) f.onsubmit = async (e) => { e.preventDefault(); const msg = f.querySelector('.form-msg'); try { await API.addReview(p.id, { name: f.name.value.trim(), rating: +f.rating.value, body: f.body.value.trim() }); f.reset(); msg.className = 'form-msg ok'; msg.textContent = 'Thank you. Your review will appear after it is approved.'; } catch (err) { msg.className = 'form-msg err'; msg.textContent = Z.errMsg(err); } };
     // related + recent
     const all = await API.products();
-    grid($('[data-related]'), all.filter(x => x.id !== p.id && (x.category === p.category || (x.type === p.type && x.gender === p.gender))).slice(0, 4));
+    grid($('[data-related]'), Z.smart ? Z.smart.related(p, all, 4) : all.filter(x => x.id !== p.id && (x.category === p.category || (x.type === p.type && x.gender === p.gender))).slice(0, 4));
     const rec = Z.recent.ids().filter(id => id !== p.id).map(id => all.find(x => x.id === id)).filter(Boolean).slice(0, 4);
     if (rec.length) { $('[data-recent-wrap]').hidden = false; grid($('[data-recent]'), rec); }
     // structured data
